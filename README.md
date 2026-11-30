@@ -58,6 +58,13 @@ otomasyon adayları görev metnindeki anahtar kelimelere dayanır. Kişi detayı
 değişiklik (tablolarda satır bazında) listelenir ve tümü geri alınabilir;
 düzeltilmiş kayıt görüşme paneline yüklenebilen JSON olarak indirilir. Özgün
 JSON dosyası değişmez; aynı dosya tekrar yüklenirse düzeltmenin üstüne yazılmaz.
+**Organizasyon** sekmesinde her birimin departman (ana birim, ör. Üretim) mı bölüm
+(alt birim, ör. Donuk) mı olduğu ve bölümlerin bağlı olduğu departman tanımlanır;
+panel cevaplardan bir öneri çıkarır, tanım Ad Eşleme sözlüğüyle saklanır. "Kayıt
+kontrolü" yer değiştirmiş, yanlış departmana bağlanmış ya da bölüm yerine üst birim
+yazılmış kayıtları bulur; önerilen değerler düzenlenip tek tek ya da (yapı
+onaylandıktan sonra) toplu uygulanır. Düzeltmeler panel düzeltmesi olarak kaydedilir,
+geri alınabilir ve düzeltilmiş JSON'a yansır.
 **Ad Eşleme** sekmesinde departman, bölüm, ünvan, vardiya ve görüşmecinin farklı
 yazımları tek standart ada bağlanır (benzer yazımlar öneri olarak gelir); filtreler,
 karşılaştırma ve analizler standart adı kullanır. Sözlük tarayıcıda saklanır, JSON

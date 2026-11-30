@@ -52,7 +52,8 @@
         iseAlimGrup: "unvan",
         iseAlimSecim: null,
         perfSecim: null,
-        iklimAnonim: true
+        iklimAnonim: true,
+        orgSorunlu: true
     };
 
     const $ = (id) => document.getElementById(id);
@@ -3511,6 +3512,246 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         pencere.print();
     }
 
+    // =====================================================================
+    // Organizasyon yapısı: hangi birim departman, hangi bölüm hangi departmana bağlı.
+    // Ad Eşleme sözlüğünde (_yapi) saklanır. Kayıt kontrolü yer değiştirmiş ya da
+    // tutarsız bölüm / departman cevaplarını bulur ve panel düzeltmesi olarak uygular.
+    // =====================================================================
+    const birimKey = (ad) => kucuk(String(ad ?? "").replace(/\s+/g, " ").trim());
+
+    // Kayıtlarda geçen birimler (standart adlarıyla) ve hangi alanda, hangi eşle yazıldıkları
+    function birimleriTopla() {
+        const m = new Map();
+        const al = (ad) => {
+            const key = birimKey(ad);
+            if (!m.has(key)) m.set(key, { key, ad, bolum: 0, departman: 0, ustler: new Map(), altlar: new Map() });
+            return m.get(key);
+        };
+        kayitlar.forEach((k) => {
+            const b = grupDegeri(k, "bolum"), d = grupDegeri(k, "departman");
+            if (b) {
+                const x = al(b);
+                x.bolum++;
+                if (d && birimKey(d) !== x.key) x.ustler.set(d, (x.ustler.get(d) || 0) + 1);
+            }
+            if (d) {
+                const x = al(d);
+                x.departman++;
+                if (b && birimKey(b) !== x.key) x.altlar.set(b, (x.altlar.get(b) || 0) + 1);
+            }
+        });
+        return m;
+    }
+
+    // Genelde departman olan ana birim adları (Türkçe karaktersiz, küçük harf)
+    const ANA_BIRIMLER = new Set(["uretim", "kalite", "insan kaynaklari", "muhasebe", "finans", "mali isler", "idari isler", "satin alma", "satinalma",
+        "lojistik", "planlama", "bilgi islem", "ar ge", "satis", "pazarlama", "ihracat", "bakim", "teknik"]);
+    const normalAd = (ad) => siklikNormal(ad).replace(/[^a-z0-9]+/g, " ").trim();
+
+    // Öneri: (1) bilinen ana birim adı departmandır; (2) bir departman adıyla başlayıp devam eden birim
+    // ("Kalite Kontrol") o departmanın bölümüdür; (3) diğerlerinde en az iki farklı alt birimle yazılan ya da
+    // hiç başka üstle yazılmayan birim departmandır. Bölümün üstü, onunla en sık yazılan departmandır.
+    function yapiOnerisi() {
+        const birimler = birimleriTopla();
+        const tur = new Map();
+        const onEk = new Map();
+        birimler.forEach((x) => { if (ANA_BIRIMLER.has(normalAd(x.ad))) tur.set(x.key, "departman"); });
+        birimler.forEach((x) => {
+            if (tur.has(x.key)) return;
+            const n = normalAd(x.ad);
+            const ana = [...birimler.values()].find((y) => tur.get(y.key) === "departman" && n.startsWith(`${normalAd(y.ad)} `));
+            if (ana) { tur.set(x.key, "bolum"); onEk.set(x.key, ana.ad); }
+        });
+        birimler.forEach((x) => { if (!tur.has(x.key)) tur.set(x.key, x.altlar.size >= 2 || !x.ustler.size ? "departman" : "bolum"); });
+        const oneriler = new Map();
+        birimler.forEach((x) => {
+            let ust = onEk.get(x.key) || "";
+            if (tur.get(x.key) === "bolum" && !ust) {
+                const adaylar = [...x.ustler.entries()].filter(([d]) => tur.get(birimKey(d)) === "departman").sort((a, b) => b[1] - a[1]);
+                const ters = [...x.altlar.entries()].filter(([b]) => tur.get(birimKey(b)) === "departman").sort((a, b) => b[1] - a[1]);
+                ust = adaylar[0]?.[0] || ters[0]?.[0] || "";
+            }
+            oneriler.set(x.key, { tur: tur.get(x.key), ust });
+        });
+        return { birimler, oneriler };
+    }
+
+    // Etkin yapı: kullanıcının tanımı, yoksa öneri
+    function etkinYapi() {
+        const { birimler, oneriler } = yapiOnerisi();
+        const tanim = sozluk._yapi || {};
+        const bilgi = (ad) => {
+            const key = birimKey(ad);
+            const t = tanim[key];
+            const o = oneriler.get(key) || { tur: "departman", ust: "" };
+            return { tur: t?.tur || o.tur, ust: t?.tur ? (t.tur === "bolum" ? t.ust || "" : "") : o.ust, elle: !!t };
+        };
+        return { birimler, oneriler, bilgi };
+    }
+
+    // Yapıdaki departmanlar: kayıtlarda departman tipindekiler + yalnızca "bağlı olduğu departman" olarak yazılanlar ("İdari İşler")
+    function yapiDepartmanlari(birimler, bilgi) {
+        const m = new Map();
+        birimler.forEach((x) => { if (bilgi(x.ad).tur === "departman") m.set(x.key, x.ad); });
+        birimler.forEach((x) => { const u = bilgi(x.ad).ust; if (bilgi(x.ad).tur === "bolum" && u && !m.has(birimKey(u))) m.set(birimKey(u), u); });
+        return [...m.values()].sort(karsilastir);
+    }
+
+    // Bir kişinin bölüm / departman cevabının yapıya göre durumu ve önerilen değerler
+    function birimKontrolu(k, yapiBilgi, birimler) {
+        const b = grupDegeri(k, "bolum"), d = grupDegeri(k, "departman");
+        // Yapıda bu birime bağlı bir bölüm tanımlı mı
+        const altVar = (ad) => [...birimler.values()].some((y) => yapiBilgi(y.ad).tur === "bolum" && birimKey(yapiBilgi(y.ad).ust) === birimKey(ad));
+        const sonuc = (durumAdi, tur, yeniB, yeniD) => ({ b, d, durum: durumAdi, tur, yeniB: yeniB ?? b, yeniD: yeniD ?? d });
+        if (!b && !d) return sonuc("Bölüm ve departman boş", "eksik", "", "");
+        const bt = b ? yapiBilgi(b) : null, dt = d ? yapiBilgi(d) : null;
+        if (!b) return dt.tur === "bolum" ? sonuc("Departmana bölüm yazılmış, bölüm boş", "hata", d, dt.ust || "") : sonuc("Bölüm boş", "eksik", altVar(d) ? "" : d, d);
+        if (bt.tur === "bolum") {
+            const beklenen = bt.ust || d;
+            if (!d) return sonuc("Departman boş", "eksik", b, beklenen);
+            if (birimKey(d) === birimKey(beklenen)) return sonuc("Uygun", "tamam");
+            if (dt.tur === "bolum") return sonuc("İki alana da bölüm yazılmış", "hata", b, beklenen);
+            return sonuc(`Departman, bölümün bağlı olduğu "${beklenen}" değil`, "hata", b, beklenen);
+        }
+        // Bölüm alanında departman tipi bir birim var
+        if (d && dt.tur === "bolum") return sonuc("Bölüm ve departman yer değiştirmiş", "hata", d, dt.ust || b);
+        if (!d || birimKey(d) === birimKey(b)) {
+            return altVar(b) ? sonuc(`Bölüm yerine üst birim yazılmış ("${b}" altında bölümler var)`, "uyari", "", b) : sonuc("Uygun (alt birimi yok)", "tamam", b, b);
+        }
+        return sonuc("İki alana da departman yazılmış", "uyari", b, d);
+    }
+
+    // Seçilen alanları panel düzeltmesi olarak yazılacak depo kaydı (özgün cevaplar saklanır)
+    function alanDuzeltmesi(k, degerler, tarih) {
+        const yeni = { ...k.cevaplar };
+        const degisen = [];
+        Object.entries(degerler).forEach(([alan, deger]) => {
+            const soru = SORULAR.find((s) => s.id === alan);
+            const eski = String(k.cevaplar[alan] ?? "").trim();
+            const temiz = String(deger ?? "").replace(/\s+/g, " ").trim();
+            if (eski === temiz) return;
+            yeni[alan] = temiz;
+            degisen.push({ alan, etiket: kisaEtiket(soru), eski: metinKisalt(eski), yeni: metinKisalt(temiz), tarih });
+        });
+        if (!degisen.length) return null;
+        return {
+            ...depoKaydi(k),
+            orijinal: k.orijinal || kopya(k.cevaplar),
+            orijinalTarih: k.orijinal ? k.orijinalTarih : k.guncellenmeTarihi,
+            cevaplar: yeni,
+            guncellenmeTarihi: tarih,
+            duzeltmeler: [...(k.duzeltmeler || []), ...degisen]
+        };
+    }
+
+    async function birimDuzeltmeleriniUygula(liste) {
+        const tarih = new Date().toISOString();
+        const depolar = liste.map(({ k, bolum, departman }) => alanDuzeltmesi(k, { bolum, departman }, tarih)).filter(Boolean);
+        if (!depolar.length) { mesajGoster("Değişiklik yok."); return; }
+        const harita = new Map(depolar.map((d) => [d.id, d]));
+        kayitlar = kayitlar.map((x) => (harita.has(x.id) ? turet(harita.get(x.id)) : x));
+        egitimOnbellek = new WeakMap();
+        if (dbKullanilabilir) {
+            try { await dbYaz(depolar); } catch (e) { dbKullanilabilir = false; mesajGoster("Tarayıcı deposuna yazılamadı; düzeltmeler sayfa kapanınca silinir.", true); }
+        }
+        mesajGoster(`${depolar.length} kişinin bölüm / departman cevabı düzeltildi. Kişi detayında "Tümünü geri al" ile geri alınabilir; düzeltilmiş JSON "Düzeltilenleri indir" ile alınır.`);
+        ciz();
+    }
+
+    function orgYapi(liste) {
+        void liste;
+        const { birimler, oneriler, bilgi } = etkinYapi();
+        const satirlar = [...birimler.values()].sort((a, b) => (bilgi(a.ad).tur === "departman" ? 0 : 1) - (bilgi(b.ad).tur === "departman" ? 0 : 1)
+            || karsilastir(bilgi(a.ad).ust || a.ad, bilgi(b.ad).ust || b.ad) || karsilastir(a.ad, b.ad));
+        const departmanlar = yapiDepartmanlari(birimler, bilgi);
+        const agac = departmanlar.map((d) => {
+            const altlar = satirlar.filter((x) => bilgi(x.ad).tur === "bolum" && birimKey(bilgi(x.ad).ust) === birimKey(d)).map((x) => x.ad);
+            return `<li><strong>${esc(d)}</strong>${altlar.length ? `: ${altlar.map(esc).join(", ")}` : ` <span class="admin-not">(alt bölüm yok)</span>`}</li>`;
+        }).join("");
+        const sahipsiz = satirlar.filter((x) => bilgi(x.ad).tur === "bolum" && !bilgi(x.ad).ust).map((x) => x.ad);
+        const tablo = satirlar.map((x) => {
+            const b = bilgi(x.ad), o = oneriler.get(x.key);
+            return `<tr${b.elle ? ' class="admin-sozluk-elle"' : ""}>
+                <td><strong>${esc(x.ad)}</strong></td>
+                <td class="admin-sayi">${x.bolum || "-"}</td><td class="admin-sayi">${x.departman || "-"}</td>
+                <td><select class="input" data-yapi-tur="${esc(x.key)}" aria-label="${esc(x.ad)} türü">
+                    <option value="departman" ${b.tur === "departman" ? "selected" : ""}>Departman (ana birim)</option>
+                    <option value="bolum" ${b.tur === "bolum" ? "selected" : ""}>Bölüm (alt birim)</option></select></td>
+                <td>${b.tur === "bolum" ? `<input class="input" list="yapiDepartmanlar" data-yapi-ust="${esc(x.key)}" value="${esc(b.ust)}" placeholder="Bağlı departman" aria-label="${esc(x.ad)} bağlı olduğu departman">` : `<span class="admin-not">-</span>`}</td>
+                <td class="admin-not">${o.tur === "departman" ? "departman" : `bölüm${o.ust ? ` → ${esc(o.ust)}` : ""}`}${b.elle ? " · elle tanımlı" : ""}</td>
+            </tr>`;
+        }).join("");
+        return {
+            html: `<p class="admin-not">Kayıtlarda geçen her birim için türü ve bölümlerin bağlı olduğu departmanı belirleyin. Panel cevaplardan bir öneri çıkarır
+                    (iki farklı alt birimle yazılan birim departmandır; bölümün departmanı, onunla en sık yazılan departmandır). Değiştirdiğiniz satır mavi çizgiyle işaretlenir.
+                    Yapı Ad Eşleme sözlüğüyle birlikte saklanır ve "Sözlüğü indir" ile yedeklenir. Birim yazımlarını önce Ad Eşleme sekmesinde birleştirin.</p>
+                <div class="admin-tanim-arac">
+                    <button type="button" class="button secondary small" data-yapi-onerileri>Önerileri yapıya kaydet</button>
+                    <button type="button" class="button ghost small" data-yapi-sifirla>Yapıyı sıfırla</button>
+                </div>
+                ${altBaslik("Yapı", `${departmanlar.length} departman, ${satirlar.filter((x) => bilgi(x.ad).tur === "bolum").length} bölüm`)}
+                <ul class="admin-yapi-agac">${agac}</ul>
+                ${sahipsiz.length ? `<p class="admin-mesaj uyari">Bağlı departmanı belirsiz bölümler: ${esc(sahipsiz.join(", "))}.</p>` : ""}
+                <datalist id="yapiDepartmanlar">${departmanlar.map((d) => `<option value="${esc(d)}"></option>`).join("")}</datalist>
+                ${altBaslik("Birimler")}
+                <div class="table-wrap admin-tablo-sar"><table class="answer-table admin-tablo admin-sozluk-tablo">
+                    <thead><tr><th>Birim</th><th>Bölüm olarak (kişi)</th><th>Departman olarak (kişi)</th><th>Türü</th><th>Bağlı olduğu departman</th><th>Panel önerisi</th></tr></thead>
+                    <tbody>${tablo || `<tr><td colspan="6" class="admin-bos-satir">Bölüm / departman cevabı yok.</td></tr>`}</tbody></table></div>`,
+            csv: csvVerisi(["Birim", "Türü", "Bağlı olduğu departman"], satirlar.map((x) => [x.ad, bilgi(x.ad).tur === "departman" ? "Departman" : "Bölüm", bilgi(x.ad).ust || ""]))
+        };
+    }
+
+    function orgKontrol(liste) {
+        const { birimler, bilgi } = etkinYapi();
+        const tum = siraliKisiler(liste).map((k) => ({ k, x: birimKontrolu(k, bilgi, birimler) }));
+        const gosterilen = durum.orgSorunlu ? tum.filter(({ x }) => x.tur !== "tamam") : tum;
+        const uygulanabilir = tum.filter(({ x }) => x.tur !== "tamam" && x.yeniB && x.yeniD && (birimKey(x.yeniB) !== birimKey(x.b) || birimKey(x.yeniD) !== birimKey(x.d)));
+        const sayi = (t) => tum.filter(({ x }) => x.tur === t).length;
+        const departmanlar = yapiDepartmanlari(birimler, bilgi);
+        const bolumler = [...birimler.values()].filter((b) => bilgi(b.ad).tur === "bolum").map((b) => b.ad).sort(karsilastir);
+        const etiket = { hata: "kirmizi", uyari: "", eksik: "", tamam: "yesil" };
+        const basliklar = ["Kişi", "Ünvan", "Formdaki bölüm", "Formdaki departman", "Durum", "Yeni bölüm", "Yeni departman", ""];
+        const satirHtml = tum.length ? gosterilen.map(({ k, x }) => `<tr data-org-satir="${esc(k.id)}">
+                <td>${kisiHucre(k).h}</td><td>${esc(alanDegeri(k, "unvan_pozisyon") || "-")}</td>
+                <td>${esc(String(k.cevaplar.bolum ?? "").trim() || "-")}</td><td>${esc(String(k.cevaplar.departman ?? "").trim() || "-")}</td>
+                <td>${etiketHucre(x.durum, etiket[x.tur]).h}</td>
+                <td><input class="input" list="orgBolumler" data-org-bolum value="${esc(x.yeniB)}" placeholder="Bölüm seçin" aria-label="${esc(k.ad)} yeni bölüm"></td>
+                <td><input class="input" list="orgDepartmanlar" data-org-departman value="${esc(x.yeniD)}" aria-label="${esc(k.ad)} yeni departman"></td>
+                <td><button type="button" class="button secondary small" data-org-uygula="${esc(k.id)}">Uygula</button></td>
+            </tr>`).join("") : "";
+        return {
+            html: `<div class="admin-vurgu-kutu">${tum.length} kişiden <strong>${sayi("hata")}</strong> kayıtta hata (yer değiştirmiş ya da yanlış departman),
+                    <strong>${sayi("uyari")}</strong> kayıtta uyarı (bölüm yerine üst birim yazılmış), <strong>${sayi("eksik")}</strong> kayıtta eksik var.</div>
+                <p class="admin-not">Öneriler Yapı görünümündeki tanıma göre çıkar. "Yeni bölüm / departman" alanlarını düzenleyip satırı uygulayın ya da tamamlanmış önerilerin hepsini
+                    birden uygulayın. Düzeltme kaydın panel kopyasına yazılır, kişi detayında listelenir ve geri alınabilir; özgün JSON dosyası değişmez.</p>
+                <div class="admin-tanim-arac">
+                    <button type="button" class="admin-cip-btn${durum.orgSorunlu ? " secili" : ""}" data-org-sorunlu>Yalnızca sorunlu kayıtlar</button>
+                    <button type="button" class="button primary small" data-org-toplu ${uygulanabilir.length && sozluk._yapi ? "" : "disabled"}>Tamamlanmış ${uygulanabilir.length} öneriyi uygula</button>
+                </div>
+                ${sozluk._yapi ? "" : `<p class="admin-mesaj uyari">Yapı henüz onaylanmadı: öneriler panelin tahminine dayanıyor. Önce "1. Yapı" görünümünü kontrol edip
+                    "Önerileri yapıya kaydet" deyin ya da birimleri düzenleyin; toplu uygulama ondan sonra açılır. Tek satır uygulama her zaman kullanılabilir.</p>`}
+                <datalist id="orgBolumler">${bolumler.map((b) => `<option value="${esc(b)}"></option>`).join("")}</datalist>
+                <datalist id="orgDepartmanlar">${departmanlar.map((d) => `<option value="${esc(d)}"></option>`).join("")}</datalist>
+                <div class="table-wrap admin-tablo-sar"><table class="answer-table admin-tablo admin-sozluk-tablo">
+                    <thead><tr>${basliklar.map((b) => `<th>${esc(b)}</th>`).join("")}</tr></thead>
+                    <tbody>${satirHtml || `<tr><td colspan="8" class="admin-bos-satir">${tum.length ? "Sorunlu kayıt yok." : "Kayıt yok."}</td></tr>`}</tbody></table></div>`,
+            csv: csvVerisi(["Kişi", "Ünvan", "Formdaki bölüm", "Formdaki departman", "Durum", "Önerilen bölüm", "Önerilen departman"],
+                gosterilen.map(({ k, x }) => [k.ad, alanDegeri(k, "unvan_pozisyon") || "", String(k.cevaplar.bolum ?? ""), String(k.cevaplar.departman ?? ""), x.durum, x.yeniB, x.yeniD]))
+        };
+    }
+
+    function yapiAyarla(key, alan, deger) {
+        const { bilgi, birimler } = etkinYapi();
+        const ad = birimler.get(key)?.ad || key;
+        const simdiki = bilgi(ad);
+        sozluk._yapi = { ...(sozluk._yapi || {}) };
+        const yeni = { tur: simdiki.tur, ust: simdiki.ust, [alan]: String(deger ?? "").trim() };
+        if (yeni.tur === "departman") yeni.ust = "";
+        sozluk._yapi[key] = yeni;
+        sozlukYaz();
+        ciz();
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -3641,6 +3882,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
         yonrapor: [{ id: "yonetim", ad: "Yönetim raporu", fn: raporAnalizi }],
+        org: [{ id: "yapi", ad: "1. Yapı (bölüm → departman)", fn: orgYapi }, { id: "kontrol", ad: "2. Kayıt kontrolü", fn: orgKontrol }],
         kosul: [{ id: "ozet", ad: "Bölüm kartı", fn: kosulOzet }, { id: "risk", ad: "Risk matrisi", fn: kosulRiskMatrisi }, { id: "ortam", ad: "Ortam koşulları", fn: kosulOrtam },
             { id: "sure", ad: "Çalışma süresi ve fiziksel yük", fn: kosulSure }, { id: "iyilestirme", ad: "İyileştirme listesi", fn: kosulIyilestirme }],
         iklim: [{ id: "ozet", ad: "Özet", fn: iklimOzet }, { id: "bildirim", ad: "Beyanlar", fn: iklimBildirimler }, { id: "gecen", ad: "Adı geçen kişiler", fn: iklimAdiGecenler }],
@@ -4119,6 +4361,41 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return;
         }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
+        if (e.target.closest("[data-org-sorunlu]")) { durum.orgSorunlu = !durum.orgSorunlu; ciz(); return; }
+        if (e.target.closest("[data-yapi-onerileri]")) {
+            const { birimler, bilgi } = etkinYapi();
+            sozluk._yapi = { ...(sozluk._yapi || {}) };
+            birimler.forEach((x) => { if (!sozluk._yapi[x.key]) { const b = bilgi(x.ad); sozluk._yapi[x.key] = { tur: b.tur, ust: b.ust }; } });
+            sozlukYaz();
+            mesajGoster("Önerilen yapı kaydedildi; artık elle değiştirdiğiniz gibi korunur.");
+            ciz();
+            return;
+        }
+        if (e.target.closest("[data-yapi-sifirla]")) {
+            if (sozluk._yapi && confirm("Organizasyon yapısı tanımı silinsin mi? Panel önerisine döner; kayıtlara yapılmış düzeltmeler etkilenmez.")) {
+                delete sozluk._yapi;
+                sozlukYaz();
+                ciz();
+            }
+            return;
+        }
+        const orgUygula = e.target.closest("[data-org-uygula]");
+        if (orgUygula) {
+            const tr = orgUygula.closest("tr");
+            const k = kayitlar.find((x) => x.id === orgUygula.dataset.orgUygula);
+            if (k) birimDuzeltmeleriniUygula([{ k, bolum: tr.querySelector("[data-org-bolum]").value, departman: tr.querySelector("[data-org-departman]").value }]);
+            return;
+        }
+        if (e.target.closest("[data-org-toplu]")) {
+            const satirlar = [...document.querySelectorAll("[data-org-satir]")].map((tr) => ({
+                k: kayitlar.find((x) => x.id === tr.dataset.orgSatir),
+                bolum: tr.querySelector("[data-org-bolum]").value.trim(),
+                departman: tr.querySelector("[data-org-departman]").value.trim()
+            })).filter((s) => s.k && s.bolum && s.departman
+                && (s.bolum !== String(s.k.cevaplar.bolum ?? "").trim() || s.departman !== String(s.k.cevaplar.departman ?? "").trim()));
+            if (satirlar.length && confirm(`${satirlar.length} kişinin bölüm / departman cevabı tablodaki değerlerle düzeltilsin mi? (Kişi detayından geri alınabilir.)`)) birimDuzeltmeleriniUygula(satirlar);
+            return;
+        }
         if (e.target.closest("[data-rapor-word]")) { raporWordIndir(); return; }
         if (e.target.closest("[data-rapor-yazdir]")) { raporYazdir(); return; }
         if (e.target.closest("[data-iklim-anonim]")) { durum.iklimAnonim = !durum.iklimAnonim; ciz(); return; }
@@ -4137,6 +4414,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     document.querySelector("main").addEventListener("change", (e) => {
         if (e.target.matches("[data-tanim-sec]")) { durum.tanimSecim = e.target.value; ciz(); }
         if (e.target.matches("[data-perf-sec]")) { durum.perfSecim = e.target.value; ciz(); }
+        if (e.target.matches("[data-yapi-tur]")) yapiAyarla(e.target.dataset.yapiTur, "tur", e.target.value);
+        if (e.target.matches("[data-yapi-ust]")) yapiAyarla(e.target.dataset.yapiUst, "ust", e.target.value);
         const sozlukGirdi = e.target.closest("[data-sozluk-anahtar]");
         if (sozlukGirdi) {
             sozlukAyarla(durum.sozlukAlan, sozlukGirdi.dataset.sozlukAnahtar, sozlukGirdi.value);
@@ -4159,6 +4438,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 }
             });
             if (veri._yoksay && typeof veri._yoksay === "object") yeni._yoksay = veri._yoksay;
+            if (veri._yapi && typeof veri._yapi === "object") yeni._yapi = veri._yapi;
             const sayi = SOZLUK_ALANLARI.reduce((t, a) => t + Object.keys(yeni[a.id] || {}).length, 0);
             if (Object.keys(sozluk).length && !confirm(`Mevcut sözlük, dosyadaki ${sayi} eşlemeyle değiştirilsin mi?`)) return;
             sozluk = yeni;
