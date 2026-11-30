@@ -41,7 +41,7 @@ Odak:
 ## Analiz paneli
 
 `admin.html`: görüşme panelinden ayrı, yerelden toplu JSON yükleyip inceleme
-sayfası (görüşme ekranından bağlantı verilmez). JSON dosyaları, klasör ya da
+sayfası (görüşmeler ana sayfasındaki **Analiz Paneli** düğmesiyle açılır). JSON dosyaları, klasör ya da
 sürükle-bırak ile eklenir; aynı kayıt tekrar gelirse en güncel hali kalır.
 Sekmeler: Kişiler (filtre, aramada eşleşen cümle, sıralama, detay, Word),
 Soru Bazlı (cevap dağılımı, çubuğa tıklayıp süzme), Görev Havuzu (benzer
