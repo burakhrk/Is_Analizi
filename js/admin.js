@@ -51,7 +51,8 @@
         sureEsasi: "olcekli",
         iseAlimGrup: "unvan",
         iseAlimSecim: null,
-        perfSecim: null
+        perfSecim: null,
+        iklimAnonim: true
     };
 
     const $ = (id) => document.getElementById(id);
@@ -2689,6 +2690,375 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         mesajGoster(`${secenekler.length} ${tur === "u" ? "ünvanın" : "kademenin"} performans standardı tek Word dosyasına indirildi (filtreler uygulandı).`);
     }
 
+    // =====================================================================
+    // 5. bölüm: İşin analizi (5.1 - 5.13)
+    // =====================================================================
+    const evetHayir = (metin) => {
+        const n = siklikNormal(metin).trim();
+        if (!n || anlamsizMi(metin)) return null;
+        if (/^(hayir|yok|yoktur|gerek yok|ihtiyac yok)\b/.test(n)) return "Hayır";
+        return "Evet";
+    };
+    // 5.9: "Yeterli değil" / "Hayır" -> Yetersiz; "Yeterli" / "Evet" -> Yeterli
+    const yeterlilik = (metin) => {
+        const n = siklikNormal(metin).trim();
+        if (!n || anlamsizMi(metin)) return null;
+        if (/yeterli degil|yetersiz|^hayir|^degil|eksik/.test(n)) return "Yetersiz";
+        if (/yeterli|^evet/.test(n)) return "Yeterli";
+        return null;
+    };
+    const tabloSatirlari = (c, alan, anaSutun) => (Array.isArray(c[alan]) ? c[alan] : []).filter((r) => varMi(r?.[anaSutun]));
+    const maddeler = (metin) => listeMaddeleri(String(metin ?? "").replace(/\s\/\s|\n/g, ",")).filter((m) => varMi(m) && m.length > 2);
+
+    const ONERI_TEMALARI = [
+        ["Ücret, prim ve yan haklar", ["maas", "ucret", "prim", "ikramiye", "zam ", "zamlar", "yan hak", "alisveris", "cek", "kart", "yakacak", "kidem tazminat", "kidem fark", "promosyon", "odul", "hediye", "erzak", "yardim"]],
+        ["Performans değerlendirme ve kariyer", ["performans", "geri bildirim", "tesvik", "yilin personel", "ayin personel", "unvan ver", "formenlik", "formen yetistir", "kariyer", "basarili calisan", "degerlendir", "terfi"]],
+        ["İşe alım ve personel niteliği", ["ise alim", "secilmesi", "secim", "yetenekli", "istekli", "bilgili", "ahlak", "nitelik", "yetersiz kal", "kabiliyetsiz", "ozverili", "umursamaz", "yeni baslayan", "is yeterlili", "severek yapan"]],
+        ["Eğitim ve yetkinlik", ["egitim", "egitil", "yetkin", "bilgilendir", "ogret", "oryantasyon"]],
+        ["Görev, yetki ve sorumluluk netliği", ["gorev tanim", "sorumluluk", "yetki", "gorev dagil", "talimat", "hiyerarsi", "cerceve", "net ", "kendi gorev", "odaklan", "yapmasi gereken", "bekliyor", "ofiste"]],
+        ["Personel sayısı ve iş gücü planı", ["personel eksik", "personel yetersiz", "eleman", "kadro", "istihdam", "devamsiz", "izinli", "raporlu", "is gucu", "erkek personel", "personel sayi", "gelmeyen", "gelmedig", "personel alim"]],
+        ["Ekipman, sistem ve altyapı", ["ekipman", "makine", "makina", "cihaz", "bakim", "ariza", "depo", "alan", "fayans", "otomat", "handlift", "transpalet", "terazi", "fotograf", "soyunma", "dolap", "kiyafet", "malzeme",
+            "teknoloj", "sistem", "pdks", "fts", "excel", "strec", "sabitleyici", "bant", "fotosel", "musluk", "sandalye", "havalandirma", "bicak", "e posta", "tesis"]],
+        ["Planlama ve koordinasyon", ["plan", "koordin", "toplanti", "organizas", "teslim", "aktarim", "devir", "duzen", "karmas", "mesai", "zaman", "gumruk", "tedarik", "uzak", "iletil"]],
+        ["Yönetim, iletişim ve adalet", ["yonetici", "yonetim", "amir", "iletisim", "adil", "adalet", "esit", "takim", "ekip calis", "gorus", "oneri", "istek", "uyum", "uzlas", "ic ice", "sef", "mudur"]],
+        ["Disiplin ve kurallar", ["disiplin", "disipsiz", "tutanak", "yaptirim", "caydirici", "kural", "yasak", "lacka", "huzur", "lakayit", "kisisel is", "uyar", "calin"]],
+        ["Kalite, hijyen ve standartlar", ["kalite", "hijyen", "standart", "prosedur", "fire", "israf", "atik", "soguk zincir", "yabanci madde", "capraz", "zincir", "kontrol", "temizlik"]],
+        ["Sosyal olanaklar ve motivasyon", ["mola", "yemek", "dogum gun", "dogumgun", "etkinlik", "sosyal", "motivas", "aidiyet", "cay ", "su icil", "ozel gun", "bayram", "resmi gun", "tatil", "yilbasi", "mangal", "icecek", "tabak", "tabildot", "psikoloji"]],
+        ["İSG ve çalışma ortamı", ["is kazasi", "guvenl", "kkd", "kaygan", "isg", "soguk", "gurultu", "calisma kosul", "yorgun"]]
+    ];
+    const temalariBul = (metin) => {
+        const n = metinNormal(metin);
+        return ONERI_TEMALARI.filter(([, kok]) => iceriyor(n, kok).length).map(([ad]) => ad);
+    };
+
+    function bolumGruplari(liste) {
+        const m = new Map();
+        liste.forEach((k) => { const b = alanDegeri(k, "bolum") || "(bölüm yok)"; if (!m.has(b)) m.set(b, []); m.get(b).push(k); });
+        return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+    }
+    const sayiHucresi = (n, bos = "-") => ({ t: String(n), h: n ? String(n) : bos, s: "admin-sayi" });
+
+    function isAnalizOzet(liste) {
+        const kisiSatir = (ks) => {
+            const mem = ks.map((k) => parseFloat(k.cevaplar.memnuniyet)).filter((x) => !Number.isNaN(x));
+            const say = (fn) => ks.filter(fn).length;
+            const ekKisi = ks.reduce((t, k) => {
+                const istenen = sayiyaCevir(String(k.cevaplar.kac_kisi ?? "").match(/\d+/)?.[0]);
+                const mevcut = (sayiyaCevir(k.cevaplar.ayni_unvan_sayisi) || 0) + 1;
+                return t + (!Number.isNaN(istenen) && istenen > mevcut && istenen < 50 ? istenen - mevcut : 0);
+            }, 0);
+            return {
+                n: ks.length,
+                mem: mem.length ? mem.reduce((a, b) => a + b, 0) / mem.length : null,
+                dusuk: say((k) => ["1", "2"].includes(String(k.cevaplar.memnuniyet))),
+                sikinti: say((k) => evetHayir(k.cevaplar.personel_sikintisi) === "Evet"),
+                erkek: say((k) => iceriyor(metinNormal(`${k.cevaplar.personel_sikintisi || ""} ${k.cevaplar.eleman_yeterli_mi || ""}`), ["erkek"]).length > 0),
+                yetersiz: say((k) => yeterlilik(k.cevaplar.eleman_yeterli_mi) === "Yetersiz"),
+                devamsiz: say((k) => iceriyor(metinNormal(`${k.cevaplar.eleman_yeterli_mi || ""} ${k.cevaplar.personel_sikintisi || ""} ${k.cevaplar.iyilestirme_engelleri || ""}`), ["devamsiz", "gelmeyen", "izinli", "raporlu"]).length > 0),
+                ekKisi,
+                org: say((k) => evetHayir(k.cevaplar.org_degisikligi) === "Evet"),
+                devret: ks.reduce((t, k) => t + tabloSatirlari(k.cevaplar, "yapilmamasi", "is").filter((r) => !YOK_DEGER.test(String(r.is).trim())).length, 0)
+            };
+        };
+        const basliklar = ["Bölüm", "Kişi", "Memnuniyet (1-5)", "Memnuniyeti düşük (1-2)", "Personel sıkıntısı var", "Erkek personel ihtiyacı", "Eleman yetersiz", "Devamsızlık / izin sorunu", "İstenen ek kişi (5.7)", "Organizasyon değişikliği isteyen", "Devredilmesi istenen iş (5.1)"];
+        const satir = (ad, x) => [ad, sayiHucresi(x.n), { t: x.mem == null ? "" : x.mem.toFixed(1), h: x.mem == null ? "-" : x.mem.toFixed(1).replace(".", ","), s: "admin-sayi" },
+            sayiHucresi(x.dusuk), sayiHucresi(x.sikinti), sayiHucresi(x.erkek), sayiHucresi(x.yetersiz), sayiHucresi(x.devamsiz), sayiHucresi(x.ekKisi), sayiHucresi(x.org), sayiHucresi(x.devret)];
+        const tablo = [...bolumGruplari(liste).map(([b, ks]) => satir(b, kisiSatir(ks))), satir("Toplam", kisiSatir(liste))];
+        const t = kisiSatir(liste);
+        return {
+            html: `<div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${t.sikinti}</strong> kişi personel sıkıntısı (${t.erkek} kişi erkek personel ihtiyacı),
+                    <strong>${t.yetersiz}</strong> kişi eleman yetersizliği, <strong>${t.devamsiz}</strong> kişi devamsızlık / izin kaynaklı aksama belirtiyor;
+                    <strong>${t.org}</strong> kişi organizasyon değişikliği istiyor. Ortalama memnuniyet ${t.mem == null ? "-" : t.mem.toFixed(1).replace(".", ",")} / 5.</div>
+                <p class="admin-not">"İstenen ek kişi", 5.7'de yazılan sayının aynı ünvandaki mevcut kişi sayısını (kendisi dahil) aştığı kadardır; yalnızca sayı yazılmış cevaplardan hesaplanır.</p>
+                ${tabloHtml(basliklar, tablo)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function isAnalizGorevDagilimi(liste) {
+        const birim = birimSozlugu();
+        const satirlar = [];
+        liste.forEach((k) => {
+            tabloSatirlari(k.cevaplar, "yapilmamasi", "is").filter((r) => !YOK_DEGER.test(String(r.is).trim()))
+                .forEach((r) => satirlar.push({ k, tur: "5.1 Kişiye verilen", is: String(r.is).trim(), neden: String(r.neden ?? "").trim(), kadro: String(r.kadro ?? "").trim() }));
+            tabloSatirlari(k.cevaplar, "birim_yapilmamasi", "hizmet").filter((r) => !YOK_DEGER.test(String(r.hizmet).trim()))
+                .forEach((r) => satirlar.push({ k, tur: "5.4 Birimde yapılan", is: String(r.hizmet).trim(), neden: String(r.neden ?? "").trim(), kadro: "" }));
+        });
+        const hedef = new Map();
+        satirlar.filter((s) => s.kadro && varMi(s.kadro)).forEach((s) => {
+            const a = birim.anahtar(s.kadro);
+            if (!a) return;
+            const x = hedef.get(a) || { isler: [], kisiler: [] };
+            x.isler.push(s.is);
+            x.kisiler.push(s.k);
+            hedef.set(a, x);
+        });
+        const basliklar = ["Kaynak", "Kişi", "Bölüm", "İş", "Neden", "Hangi kadro yapmalı"];
+        const tablo = satirlar.map((s) => [s.tur, kisiHucre(s.k), alanDegeri(s.k, "bolum") || "-", s.is, s.neden || "-", s.kadro || "-"]);
+        return {
+            html: `<p class="admin-not">Kişinin kendi görevi olmadığını düşündüğü işler (5.1) ve birimde yapılmaması gerektiği düşünülen faaliyetler (5.4).
+                    Görev tanımları netleştirilirken bu işlerin hangi kadroya ait olacağı karara bağlanmalıdır.</p>
+                ${altBaslik("Devredilmesi önerilen kadro", "5.1'de 'hangi kadro yapmalı' cevabına göre")}
+                ${tabloHtml(["Önerilen kadro / birim", "İş sayısı", "Öneren kişiler", "İşler"], [...hedef.entries()].sort((a, b) => b[1].isler.length - a[1].isler.length).map(([a, x]) =>
+                    [birim.ad(a), sayiHucresi(x.isler.length), kisilerHucre(tekilKisiler(x.kisiler)), [...new Set(x.isler)].map((i) => metinKisalt(i, 60)).join(" · ")]), "Kadro önerisi yok.")}
+                ${altBaslik("Tüm cevaplar", `${satirlar.length} iş`)}${tabloHtml(basliklar, tablo, "Cevap yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function isAnalizIhtiyaclar(liste) {
+        const satirlar = [];
+        liste.forEach((k) => {
+            const c = k.cevaplar;
+            maddeler(c.yapilamayan_isler).filter((m) => !YOK_DEGER.test(m)).forEach((m) => satirlar.push({ k, tur: "5.2 Yapılamayan iş", metin: m, ek: "" }));
+            tabloSatirlari(c, "yeni_hizmetler", "hizmet").filter((r) => !YOK_DEGER.test(String(r.hizmet).trim()))
+                .forEach((r) => satirlar.push({ k, tur: "5.3 Yeni hizmet önerisi", metin: String(r.hizmet).trim(), ek: varMi(r.neden) ? String(r.neden).trim() : "" }));
+            tabloSatirlari(c, "koordinasyon", "faaliyet").filter((r) => !YOK_DEGER.test(String(r.faaliyet).trim()))
+                .forEach((r) => satirlar.push({ k, tur: "5.5 Koordinasyon eksikliği", metin: String(r.faaliyet).trim(),
+                    ek: [varMi(r.neden) ? `neden: ${String(r.neden).trim()}` : "", varMi(r.cozum) ? `çözüm: ${String(r.cozum).trim()}` : ""].filter(Boolean).join(" · ") }));
+        });
+        const temaSay = new Map();
+        satirlar.forEach((s) => temalariBul(`${s.metin} ${s.ek}`).forEach((t) => {
+            const x = temaSay.get(t) || { n: 0, kisiler: new Set() };
+            x.n++;
+            x.kisiler.add(s.k.id);
+            temaSay.set(t, x);
+        }));
+        const basliklar = ["Tür", "Kişi", "Bölüm", "Konu", "Neden / çözüm", "Tema"];
+        const tablo = satirlar.map((s) => [s.tur, kisiHucre(s.k), alanDegeri(s.k, "bolum") || "-", s.metin, s.ek || "-", temalariBul(`${s.metin} ${s.ek}`).join(", ") || "-"]);
+        return {
+            html: `${altBaslik("Temalar", "yapılamayan işler, yeni hizmet önerileri ve koordinasyon sorunlarında")}
+                ${tabloHtml(["Tema", "Madde", "Kişi"], [...temaSay.entries()].sort((a, b) => b[1].kisiler.size - a[1].kisiler.size).map(([t, x]) => [t, sayiHucresi(x.n), sayiHucresi(x.kisiler.size)]), "Tema bulunamadı.")}
+                ${altBaslik("Tüm maddeler", `${satirlar.length} madde`)}${tabloHtml(basliklar, tablo, "Cevap yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function isAnalizOneriler(liste) {
+        const KAYNAKLAR = [["verimlilik_onerileri", "5.10 Verimlilik önerisi"], ["performans_artirma", "5.11 Performans önerisi"], ["iyilestirme_engelleri", "5.12 Engel"]];
+        const satirlar = [];
+        liste.forEach((k) => KAYNAKLAR.forEach(([alan, tur]) => maddeler(k.cevaplar[alan]).filter((m) => !YOK_DEGER.test(m))
+            .forEach((m) => satirlar.push({ k, tur, metin: m, tema: temalariBul(m) }))));
+        const temalar = ONERI_TEMALARI.map(([ad]) => ad);
+        const temaKisi = (t, tur) => new Set(satirlar.filter((s) => s.tema.includes(t) && (!tur || s.tur === tur)).map((s) => s.k.id)).size;
+        const ozet = temalar.map((t) => [t, sayiHucresi(temaKisi(t)), ...KAYNAKLAR.map(([, tur]) => sayiHucresi(temaKisi(t, tur)))])
+            .filter((r) => r[1].t !== "0").sort((a, b) => Number(b[1].t) - Number(a[1].t));
+        const bolumMatris = bolumGruplari(liste).map(([b, ks]) => {
+            const idler = new Set(ks.map((k) => k.id));
+            return [`${b} (${ks.length})`, ...temalar.map((t) => {
+                const n = new Set(satirlar.filter((s) => idler.has(s.k.id) && s.tema.includes(t)).map((s) => s.k.id)).size;
+                return { ...isiHucre(n ? (n / ks.length) * 100 : null), t: String(n), h: n ? String(n) : "-" };
+            })];
+        });
+        const basliklar = ["Tür", "Kişi", "Bölüm", "Madde", "Tema"];
+        const tablo = satirlar.map((s) => [s.tur, kisiHucre(s.k), alanDegeri(s.k, "bolum") || "-", s.metin, s.tema.join(", ") || "-"]);
+        const temasiz = satirlar.filter((s) => !s.tema.length).length;
+        return {
+            html: `<p class="admin-not">Öneriler (5.10, 5.11) ve engeller (5.12) maddelere ayrılıp anahtar kelimeye göre temalara bağlanır; bir madde birden çok temaya girebilir.
+                    ${temasiz ? `${temasiz} madde bir temaya bağlanamadı (tabloda "-").` : ""} Sayılar, temadan söz eden kişi sayısıdır.</p>
+                ${tabloHtml(["Tema", "Kişi", ...KAYNAKLAR.map(([, t]) => t)], ozet, "Cevap yok.")}
+                ${altBaslik("Bölüm ve tema", "koyu = bölümün büyük kısmı")}${tabloHtml(["Bölüm", ...temalar], bolumMatris)}
+                ${altBaslik("Tüm maddeler", `${satirlar.length} madde`)}${tabloHtml(basliklar, tablo, "Cevap yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function isAnalizOrganizasyon(liste) {
+        const ROLLER = [["Şef", ["sef"]], ["Formen / formen yardımcısı", ["formen"]], ["Takım lideri", ["takim lider", "lider"]], ["Sorumlu", ["sorumlu"]],
+            ["Müdür", ["mudur"]], ["Vardiya amiri / şefi", ["vardiya"]], ["Yardımcı / ek personel", ["yardimci", "personel", "eleman"]]];
+        const satirlar = liste.map((k) => ({ k, cevap: String(k.cevaplar.org_degisikligi ?? "").trim(), durum: evetHayir(k.cevaplar.org_degisikligi) }))
+            .filter((s) => s.durum === "Evet");
+        const rolSay = new Map();
+        satirlar.forEach((s) => ROLLER.filter(([, kok]) => iceriyor(metinNormal(s.cevap), kok).length).forEach(([ad]) => {
+            const x = rolSay.get(ad) || [];
+            x.push(s.k);
+            rolSay.set(ad, x);
+        }));
+        const hayir = liste.filter((k) => evetHayir(k.cevaplar.org_degisikligi) === "Hayır").length;
+        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Öneri (5.13)"];
+        const tablo = satirlar.map((s) => [kisiHucre(s.k), alanDegeri(s.k, "unvan_pozisyon") || "-", alanDegeri(s.k, "bolum") || "-", s.cevap]);
+        return {
+            html: `<p class="admin-not">${satirlar.length} kişi organizasyon şemasında değişiklik istiyor, ${hayir} kişi gerek görmüyor. Önerilerde geçen roller:</p>
+                ${tabloHtml(["Önerilen / sözü geçen rol", "Kişi", "Öneren"], [...rolSay.entries()].sort((a, b) => b[1].length - a[1].length).map(([r, ks]) =>
+                    [r, sayiHucresi(tekilKisiler(ks).length), kisilerHucre(tekilKisiler(ks))]), "Rol önerisi yok.")}
+                ${altBaslik("Öneriler")}${tabloHtml(basliklar, tablo, "Değişiklik öneren yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    // =====================================================================
+    // Çalışma iklimi: psikolojik taciz (mobbing) ve sosyal sorun işaretleri.
+    // Beyanlar doğrulanmamıştır; isimler varsayılan olarak gizlenir.
+    // =====================================================================
+    const IKLIM_KATEGORILERI = [
+        { ad: "Psikolojik taciz / baskı", siddet: 2, kokler: ["mobbing", "yildirma", "psikolojik", "baski", "eziyet", "kovdur", "isten cikar", "tehdit", "rahatsizlik yarat", "rahatsiz ed"] },
+        { ad: "Aşağılama / alay", siddet: 2, kokler: ["alay", "kucuk dusur", "asagila", "hakaret", "bagir", "kufur", "azarla"] },
+        { ad: "Ayrımcılık / kayırma", siddet: 1, kokler: ["ayrimci", "ayrim ", "ayrima", "adaletsiz", "esitsiz", "kayir", "torpil", "akraba", "koylu", "kayinco", "farkli tutum"] },
+        { ad: "Çatışma / anlaşmazlık", siddet: 1, kokler: ["catisma", "anlasmazlik", "surtusme", "kavga", "tartisma", "husumet", "gerginlik"] },
+        { ad: "Rol belirsizliği / çok amirlilik", siddet: 0, kokler: ["herkes tarafindan talimat", "birbirinden habersiz", "hiyerarsi", "gorev tanimin", "alan catismasi", "yetki karmasa"] },
+        { ad: "İş yükü dağılımında adaletsizlik", siddet: 0, kokler: ["esit dagil", "adil calisma", "is yuku", "is dagilim", "personel dagilim", "esit olmadig", "esit deg"] },
+        { ad: "İletişim sorunu", siddet: 0, kokler: ["iletisim sekli", "iletisim kur", "iletisim sorun", "iletisim eksik", "muhatap"] }
+    ];
+    const SIDDETLER = ["Düşük", "Orta", "Yüksek"];
+    const IKLIM_METIN = [["sosyal_sorunlar", "4.6.2 Sosyal sorunlar"], ["aciklama_yararli", "4.9 Açıklamalar"], ["iyilestirme_engelleri", "5.12 Engeller"], ["eleman_yeterli_mi", "5.9 Eleman"]];
+    const IKLIM_TABLO = [["birim_yapilmamasi", ["hizmet", "neden"], "5.4 Birimde yapılan"], ["zor_yanlar", ["konu", "neden"], "11. Zor yanlar"], ["yeni_hizmetler", ["hizmet", "neden"], "5.3 Yeni hizmet"]];
+
+    const iklimOnbellek = new WeakMap();
+    function iklimIsaretleri(k) {
+        if (iklimOnbellek.has(k)) return iklimOnbellek.get(k);
+        const c = k.cevaplar;
+        const metinler = [
+            ...IKLIM_METIN.map(([alan, kaynak]) => ({ kaynak, metin: String(c[alan] ?? "").trim() })),
+            ...IKLIM_TABLO.flatMap(([alan, sutunlar, kaynak]) => (Array.isArray(c[alan]) ? c[alan] : [])
+                .map((r) => ({ kaynak, metin: sutunlar.map((s) => String(r?.[s] ?? "").trim()).filter((x) => varMi(x)).join(" — ") })))
+        ].filter((x) => varMi(x.metin) && !YOK_DEGER.test(x.metin));
+        const bulgular = metinler.map((x) => ({ ...x, kategoriler: IKLIM_KATEGORILERI.filter((kt) => iceriyor(metinNormal(x.metin), kt.kokler).length) }))
+            .filter((x) => x.kategoriler.length);
+        const sosyal = String(c.sosyal_sorunlar ?? "").trim();
+        const sosyalVar = varMi(sosyal) && !YOK_DEGER.test(sosyal) && !/^(yok|hayir|bulunmuyor)/.test(siklikNormal(sosyal).trim());
+        if (sosyalVar && !bulgular.some((b) => b.kaynak.startsWith("4.6.2"))) bulgular.unshift({ kaynak: "4.6.2 Sosyal sorunlar", metin: sosyal, kategoriler: [] });
+        const kategoriler = [...new Set(bulgular.flatMap((b) => b.kategoriler))];
+        const sonuc = { bulgular, sosyalVar, kategoriler, siddet: kategoriler.length ? Math.max(...kategoriler.map((kt) => kt.siddet)) : sosyalVar ? 0 : -1 };
+        iklimOnbellek.set(k, sonuc);
+        return sonuc;
+    }
+
+    // ---- isim tanıma ve gizleme ----
+    // Yer adı ya da sözcük olarak da kullanılan adlar tek başına kişi sayılmaz
+    const ISIM_DISI = new Set(["aydin", "can", "deniz", "umut", "bulut", "yildiz", "kaya", "nur", "ay", "ozlem", "sevgi"]);
+    // Amir adı alanına unvan yazılmış olabilir ("Vardiya amiri", "Üretim şefleri"): bunlar kişi adı sayılmaz
+    const UNVAN_KELIMELERI = new Set(["amir", "amiri", "sef", "sefi", "sefleri", "mudur", "muduru", "muhendis", "muhendisi", "muhendisleri", "formen", "formeni", "sorumlu", "sorumlusu",
+        "personel", "personeli", "vardiya", "uretim", "kalite", "bolum", "bolumu", "birim", "birimi", "isci", "departman", "ekip", "grubu", "grup", "hanim", "bey", "ve", "yardimci",
+        "yardimcisi", "uzman", "uzmani", "merkez", "ik", "insan", "kaynaklari", "tum", "hepsi", "fabrika", "genel", "asci", "teknik", "servis", "depo", "sevkiyat", "fileto", "boylama", "donuk"]);
+    const trDesen = (kelime) => [...kelime].map((h) => ({ a: "[aâ]", c: "[cç]", g: "[gğ]", i: "[iıİI]", o: "[oö]", s: "[sş]", u: "[uüû]" })[h] || h).join("");
+
+    let isimOnbellek = { anahtar: null, deger: null };
+    function isimSozlugu() {
+        const anahtar = kayitlar.map((k) => k.id).join("|");
+        if (isimOnbellek.anahtar === anahtar) return isimOnbellek.deger;
+        const adlar = new Map();
+        const ekle = (ham) => {
+            const ad = String(ham ?? "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+            const parca = adAnahtari(ad).split(" ").filter(Boolean);
+            if (parca.length < 2 || parca.length > 4 || anlamsizMi(ad) || parca.some((p) => UNVAN_KELIMELERI.has(p))) return;
+            const anahtarAd = parca.join(" ");
+            if (!adlar.has(anahtarAd)) adlar.set(anahtarAd, { ad, parca });
+        };
+        kayitlar.forEach((k) => { ekle(k.ad); ekle(k.cevaplar.ust_amir_ismi); (k.cevaplar.diger_iletisim || []).forEach((r) => ekle(r.kisi)); });
+        const kisiler = [...adlar.entries()].map(([anahtarAd, x]) => ({ anahtar: anahtarAd, ...x }));
+        // Ad (soyad dışındaki parçalar) benzersizse ve sözcük değilse tek başına da eşleşir
+        const adSayisi = new Map();
+        kisiler.forEach((p) => p.parca.slice(0, -1).forEach((a) => adSayisi.set(a, (adSayisi.get(a) || 0) + 1)));
+        kisiler.forEach((p) => { p.tekAd = p.parca.slice(0, -1).filter((a) => a.length >= 4 && adSayisi.get(a) === 1 && !ISIM_DISI.has(a)); });
+        // Gizleme deseni: tüm ad ve soyad parçaları (3+ harf), uzundan kısaya
+        const parcalar = [...new Set(kisiler.flatMap((p) => p.parca).filter((a) => a.length >= 3 && !ISIM_DISI.has(a)))].sort((a, b) => b.length - a.length);
+        const desen = parcalar.length ? new RegExp(`(?<![\\p{L}])(?:${parcalar.map(trDesen).join("|")})[\\p{L}'’]*`, "giu") : null;
+        isimOnbellek = { anahtar, deger: { kisiler, desen } };
+        return isimOnbellek.deger;
+    }
+
+    function gecenKisiler(metin, kendisi) {
+        const n = metinNormal(metin);
+        const { kisiler } = isimSozlugu();
+        const ben = adAnahtari(kendisi);
+        return kisiler.filter((p) => p.anahtar !== ben && (n.includes(` ${p.parca.join(" ")}`) || p.parca.slice(0, -1).some((a, i) => n.includes(` ${a} ${p.parca[i + 1]}`))
+            || p.tekAd.some((a) => n.includes(` ${a}`))));
+    }
+
+    function isimGizle(metin) {
+        const { desen } = isimSozlugu();
+        if (!desen || !durum.iklimAnonim) return String(metin ?? "");
+        return String(metin ?? "").replace(desen, "[isim]").replace(/\[isim\](\s+(\[isim\]|[A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,2}(?![\p{L}])))+/gu, "[isim]");
+    }
+
+    // Gizli modda bildiren kişi "Görüşme #n" olarak, adı geçenler harf koduyla gösterilir
+    function iklimKodlari(liste) {
+        const kod = new Map(siraliKisiler(liste).map((k, i) => [k.id, `Görüşme #${i + 1}`]));
+        return {
+            kisi: (k) => (durum.iklimAnonim ? { t: kod.get(k.id), h: esc(kod.get(k.id)) } : kisiHucre(k)),
+            harf: (i) => `Kişi ${String.fromCharCode(65 + (i % 26))}${i >= 26 ? Math.floor(i / 26) : ""}`
+        };
+    }
+
+    const IKLIM_UYARI = `Bu görünüm görüşmelerdeki beyanlardan anahtar kelimeyle çıkarılan işaretleri gösterir; doğrulanmış bulgu değildir ve kimseyi suçlamak için tek başına
+        kullanılamaz. Bilgiler gizlidir; psikolojik taciz iddiaları kurumun İK / etik kurul süreciyle, ilgili taraflar dinlenerek ele alınmalıdır.
+        İsimler varsayılan olarak gizlidir; küçük bölümlerde bölüm adı da kimliği belli edebilir.`;
+
+    const iklimArac = () => `<div class="admin-tanim-arac"><div class="admin-cipler">
+            <button type="button" class="admin-cip-btn${durum.iklimAnonim ? " secili" : ""}" data-iklim-anonim>İsimleri gizle</button></div></div>
+        <p class="admin-mesaj uyari">${IKLIM_UYARI}</p>`;
+
+    function iklimOzet(liste) {
+        const satirlar = bolumGruplari(liste).map(([b, ks]) => {
+            const is = ks.map(iklimIsaretleri);
+            const mem = ks.map((k) => parseFloat(k.cevaplar.memnuniyet)).filter((x) => !Number.isNaN(x));
+            return [`${b} (${ks.length})`, sayiHucresi(is.filter((x) => x.sosyalVar).length), sayiHucresi(is.filter((x) => x.siddet === 2).length),
+                ...IKLIM_KATEGORILERI.map((kt) => {
+                    const n = is.filter((x) => x.kategoriler.includes(kt)).length;
+                    return { ...isiHucre(n ? (n / ks.length) * 100 : null), t: String(n), h: n ? String(n) : "-" };
+                }),
+                { t: mem.length ? (mem.reduce((a, c) => a + c, 0) / mem.length).toFixed(1) : "", h: mem.length ? (mem.reduce((a, c) => a + c, 0) / mem.length).toFixed(1).replace(".", ",") : "-", s: "admin-sayi" }];
+        });
+        const hepsi = liste.map(iklimIsaretleri);
+        const kat = IKLIM_KATEGORILERI.map((kt) => [kt.ad, SIDDETLER[kt.siddet], sayiHucresi(hepsi.filter((x) => x.kategoriler.includes(kt)).length)]).filter((r) => r[2].t !== "0");
+        const yuksek = hepsi.filter((x) => x.siddet === 2).length;
+        const basliklar = ["Bölüm", "Sosyal sorun bildiren (4.6.2)", "Yüksek şiddetli işaret", ...IKLIM_KATEGORILERI.map((kt) => kt.ad), "Memnuniyet"];
+        return {
+            html: `${iklimArac()}
+                <div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${hepsi.filter((x) => x.sosyalVar).length}</strong> kişi 4.6.2'de bir sosyal sorun yazmış;
+                    <strong>${hepsi.filter((x) => x.kategoriler.length).length}</strong> kişinin cevaplarında en az bir iklim işareti, <strong>${yuksek}</strong> kişide yüksek şiddetli
+                    (psikolojik taciz / baskı ya da aşağılama) işaret var.</div>
+                ${tabloHtml(["Kategori", "Şiddet", "Kişi"], kat, "İşaret yok.")}
+                ${altBaslik("Bölüm bazında", "koyu = bölümün büyük kısmı")}${tabloHtml(basliklar, satirlar)}`,
+            csv: csvVerisi(basliklar, satirlar)
+        };
+    }
+
+    function iklimBildirimler(liste) {
+        const kod = iklimKodlari(liste);
+        const kisiler = liste.map((k) => ({ k, x: iklimIsaretleri(k) })).filter(({ x }) => x.bulgular.length)
+            .sort((a, b) => b.x.siddet - a.x.siddet || b.x.kategoriler.length - a.x.kategoriler.length);
+        const basliklar = ["Görüşme", "Bölüm", "Şiddet", "Kategoriler", "Memnuniyet", "Beyanlar"];
+        const tablo = kisiler.map(({ k, x }) => [kod.kisi(k), alanDegeri(k, "bolum") || "-",
+            x.siddet >= 0 ? etiketHucre(SIDDETLER[x.siddet], x.siddet === 2 ? "kirmizi" : x.siddet === 1 ? "" : "yesil") : "-",
+            x.kategoriler.map((kt) => kt.ad).join(", ") || "(kategorisiz sosyal sorun)", String(k.cevaplar.memnuniyet ?? "").trim() || "-",
+            { t: x.bulgular.map((b) => `${b.kaynak}: ${isimGizle(b.metin)}`).join(" | "),
+                h: x.bulgular.map((b) => `<div class="admin-iklim-beyan"><span class="admin-not">${esc(b.kaynak)}</span> ${esc(isimGizle(b.metin))}</div>`).join("") }]);
+        return {
+            html: `${iklimArac()}
+                <p class="admin-not">${kisiler.length} görüşmede işaret var; yüksek şiddetli olanlar önce. Kaynaklar: 4.6.2 sosyal sorunlar, 4.9 açıklamalar, 5.3, 5.4, 5.9, 5.12 ve en zor yanlar.</p>
+                ${tabloHtml(basliklar, tablo, "İşaret yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function iklimAdiGecenler(liste) {
+        const kod = iklimKodlari(liste);
+        const gecen = new Map();
+        liste.forEach((k) => iklimIsaretleri(k).bulgular.forEach((b) => gecenKisiler(b.metin, k.ad).forEach((p) => {
+            const x = gecen.get(p.anahtar) || { p, bildirenler: new Map(), kategoriler: new Set(), siddet: -1 };
+            x.bildirenler.set(k.id, k);
+            b.kategoriler.forEach((kt) => { x.kategoriler.add(kt.ad); x.siddet = Math.max(x.siddet, kt.siddet); });
+            gecen.set(p.anahtar, x);
+        })));
+        const satirlar = [...gecen.values()].sort((a, b) => b.bildirenler.size - a.bildirenler.size || b.siddet - a.siddet);
+        const basliklar = ["Adı geçen kişi", "Farklı görüşme sayısı", "En yüksek şiddet", "Kategoriler", "Bildirenlerin bölümleri", "Bildirenler"];
+        const tablo = satirlar.map((x, i) => [
+            durum.iklimAnonim ? kod.harf(i) : x.p.ad,
+            sayiHucresi(x.bildirenler.size),
+            x.siddet >= 0 ? etiketHucre(SIDDETLER[x.siddet], x.siddet === 2 ? "kirmizi" : x.siddet === 1 ? "" : "yesil") : "-",
+            [...x.kategoriler].join(", ") || "(kategorisiz)",
+            [...new Set([...x.bildirenler.values()].map((k) => alanDegeri(k, "bolum") || "-"))].join(", "),
+            { t: [...x.bildirenler.values()].map((k) => kod.kisi(k).t).join(", "), h: [...x.bildirenler.values()].map((k) => kod.kisi(k).h).join(", ") }]);
+        return {
+            html: `${iklimArac()}
+                <p class="admin-not">Beyanlarda adı geçen kayıtlı kişiler ve formlarda adı yazılan amirler. Aynı kişinin birden çok farklı görüşmede anılması daha güçlü bir işarettir;
+                    tek beyan iddia niteliğindedir. Yazım hatalı adlar ("Serdara" gibi) ya da yalnızca unvanla anılanlar ("vardiya amiri") yakalanamayabilir.</p>
+                ${tabloHtml(basliklar, tablo, "Beyanlarda kayıtlı bir kişinin adı geçmiyor.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -2815,6 +3185,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
         tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi }],
+        isanaliz: [{ id: "ozet", ad: "Özet", fn: isAnalizOzet }, { id: "gorev", ad: "Görev dağılımı (5.1, 5.4)", fn: isAnalizGorevDagilimi },
+            { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
+            { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
+        iklim: [{ id: "ozet", ad: "Özet", fn: iklimOzet }, { id: "bildirim", ad: "Beyanlar", fn: iklimBildirimler }, { id: "gecen", ad: "Adı geçen kişiler", fn: iklimAdiGecenler }],
         performans: [{ id: "standart", ad: "Standart taslağı", fn: perfStandartAnalizi }, { id: "durum", ad: "Ölçüm durumu", fn: perfDurumAnalizi }],
         egitim: [{ id: "plan", ad: "Eğitim planı", fn: egitimPlaniAnalizi }, { id: "kisi", ad: "Kişi bazında", fn: egitimKisiAnalizi },
             { id: "hata", ad: "Hatalardan çıkan konular", fn: egitimHataAnalizi }, { id: "uyum", ad: "Uyum ve iç eğitmenler", fn: egitimUyumAnalizi }]
@@ -3290,6 +3664,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return;
         }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
+        if (e.target.closest("[data-iklim-anonim]")) { durum.iklimAnonim = !durum.iklimAnonim; ciz(); return; }
         if (e.target.closest("[data-perf-word]")) { perfWordIndir(); return; }
         const perfToplu = e.target.closest("[data-perf-toplu]");
         if (perfToplu) { perfTopluWordIndir(perfToplu.dataset.perfToplu); return; }

@@ -869,3 +869,12 @@ button.admin-dugum:focus-visible {
     border-top: 1px solid var(--line);
     scroll-margin-top: 100px;
 }
+
+/* Çalışma iklimi */
+.admin-iklim-beyan {
+    margin-bottom: 4px;
+}
+
+.admin-iklim-beyan .admin-not {
+    display: block;
+}

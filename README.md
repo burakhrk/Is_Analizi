@@ -90,6 +90,17 @@ eğitim kayıtlarıyla karşılaştırılmalıdır.
 kişinin yazdığı göstergeler ayrıca listelenir. "Gerçekleşen" sütunu boş bir
 değerlendirme formu olarak Word'e (tek ya da tüm ünvan / kademeler) indirilir.
 "Ölçüm durumu" bölüm bazında performansın ölçülüp ölçülmediğini gösterir.
+**İşin Analizi (5)** sekmesi 5. bölümü özetler: bölüm bazında memnuniyet, personel
+sıkıntısı, eleman yeterliliği, devamsızlık, istenen ek kişi ve organizasyon değişikliği
+talebi; başka kadroya devredilmesi istenen işler (5.1, 5.4); yapılamayan işler, yeni
+hizmet önerileri ve koordinasyon sorunları (5.2, 5.3, 5.5); öneri ve engellerin
+(5.10–5.12) 13 temaya dağılımı; organizasyon önerileri (5.13).
+**Çalışma İklimi** sekmesi 4.6.2 sosyal sorunlar ile 4.9, 5.3, 5.4, 5.9, 5.12 ve en
+zor yanlar cevaplarındaki psikolojik taciz (mobbing), aşağılama, ayrımcılık, çatışma,
+rol belirsizliği ve iş yükü adaletsizliği işaretlerini şiddet düzeyiyle gösterir; adı
+geçen kişilerin kaç farklı görüşmede anıldığını sayar. İsimler varsayılan olarak
+gizlenir (metin ve CSV dahil). İşaretler doğrulanmamış beyandır; İK / etik kurul
+süreciyle ele alınmalıdır.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. **Toplu JSON indir** paneldeki tüm kişileri (filtreler

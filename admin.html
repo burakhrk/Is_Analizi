@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2563eb">
     <title>Analiz Paneli</title>
     <link rel="stylesheet" href="css/style.css?v=16">
-    <link rel="stylesheet" href="css/admin.css?v=13">
+    <link rel="stylesheet" href="css/admin.css?v=14">
 </head>
 <body>
     <div class="app-shell">
@@ -81,6 +81,8 @@
                     <button class="admin-sekme" type="button" role="tab" data-sekme="tanim" aria-selected="false">Görev Tanımı</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="egitim" aria-selected="false">Eğitim</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="performans" aria-selected="false">Performans</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="isanaliz" aria-selected="false">İşin Analizi (5)</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="iklim" aria-selected="false">Çalışma İklimi</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="kalite" aria-selected="false">Veri Kalitesi</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="sozluk" aria-selected="false">Ad Eşleme</button>
                 </div>
@@ -193,6 +195,22 @@
                     <div class="admin-soru-icerik" data-analiz-icerik="performans"></div>
                 </section>
 
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="isanaliz">
+                    <div class="panel-header admin-soru-baslik">
+                        <div class="admin-cipler" data-alt-cipler="isanaliz"></div>
+                        <button class="button secondary small" type="button" data-analiz-csv="isanaliz">CSV indir</button>
+                    </div>
+                    <div class="admin-soru-icerik" data-analiz-icerik="isanaliz"></div>
+                </section>
+
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="iklim">
+                    <div class="panel-header admin-soru-baslik">
+                        <div class="admin-cipler" data-alt-cipler="iklim"></div>
+                        <button class="button secondary small" type="button" data-analiz-csv="iklim">CSV indir</button>
+                    </div>
+                    <div class="admin-soru-icerik" data-analiz-icerik="iklim"></div>
+                </section>
+
                 <section class="panel hidden" role="tabpanel" data-sekme-panel="kalite">
                     <div class="panel-header">
                         <h2>Veri kalitesi</h2>
@@ -250,6 +268,6 @@
     <script src="js/questions.js?v=12"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
-    <script src="js/admin.js?v=27"></script>
+    <script src="js/admin.js?v=31"></script>
 </body>
 </html>
