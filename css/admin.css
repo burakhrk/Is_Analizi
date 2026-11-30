@@ -788,3 +788,17 @@ button.admin-dugum:focus-visible {
     min-width: 64px;
     padding-right: 4px;
 }
+
+/* Ad eşleme sözlüğü */
+.admin-sozluk-tablo .input {
+    width: 100%;
+    min-width: 200px;
+}
+
+.admin-sozluk-tablo tr.admin-sozluk-elle td:first-child {
+    box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.admin-sozluk-islem {
+    white-space: nowrap;
+}

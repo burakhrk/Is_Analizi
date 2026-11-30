@@ -57,6 +57,10 @@ otomasyon adayları görev metnindeki anahtar kelimelere dayanır. Kişi detayı
 değişiklik (tablolarda satır bazında) listelenir ve tümü geri alınabilir;
 düzeltilmiş kayıt görüşme paneline yüklenebilen JSON olarak indirilir. Özgün
 JSON dosyası değişmez; aynı dosya tekrar yüklenirse düzeltmenin üstüne yazılmaz.
+**Ad Eşleme** sekmesinde departman, bölüm, ünvan, vardiya ve görüşmecinin farklı
+yazımları tek standart ada bağlanır (benzer yazımlar öneri olarak gelir); filtreler,
+karşılaştırma ve analizler standart adı kullanır. Sözlük tarayıcıda saklanır, JSON
+olarak indirilip başka bilgisayara yüklenebilir; cevaplar ve Word çıktısı değişmez.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda

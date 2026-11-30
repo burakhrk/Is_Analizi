@@ -1,6 +1,7 @@
 // Analiz paneli: yerelden toplu JSON yükleyip kişi ve soru bazlı inceleme.
 // Görüşme panelinden ayrıdır: veriler bu tarayıcının IndexedDB'sinde ayrı bir depoda
-// tutulur, görüşme kayıtlarına (localStorage) hiç yazılmaz.
+// tutulur, görüşme kayıtlarına (localStorage) hiç yazılmaz. Ad eşleme sözlüğü
+// localStorage'da kendi anahtarında durur.
 (function () {
     "use strict";
 
@@ -45,7 +46,8 @@
         altSekme: {},
         analizCsv: {},
         tanimSecim: null,
-        duzenle: false
+        duzenle: false,
+        sozlukAlan: "departman"
     };
 
     const $ = (id) => document.getElementById(id);
@@ -175,14 +177,45 @@
             [anahtar, [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0]]));
     }
 
+    // Ad eşleme sözlüğü: otomatik grup anahtarı -> kullanıcının belirlediği standart ad.
+    // Yalnızca bu tarayıcıda tutulur; kayıtlardaki cevaplar ve Word çıktısı değişmez.
+    const SOZLUK_ANAHTARI = "is_analizi_analiz_sozluk";
+    const SOZLUK_ALANLARI = [
+        { id: "departman", ad: "Departman" }, { id: "bolum", ad: "Bölüm" }, { id: "unvan_pozisyon", ad: "Ünvan" },
+        { id: "vardiya", ad: "Vardiya" }, { id: "gorusmeci", ad: "Görüşmeci" }
+    ];
+    const otoAnahtar = (ham) => grupAnahtari(ham) || kucuk(ham);
+
+    function sozlukOku() {
+        try {
+            const v = JSON.parse(localStorage.getItem(SOZLUK_ANAHTARI) || "{}");
+            return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    let sozluk = sozlukOku();
+
+    function sozlukYaz() {
+        try {
+            localStorage.setItem(SOZLUK_ANAHTARI, JSON.stringify(sozluk));
+        } catch (e) {
+            mesajGoster("Sözlük tarayıcıya kaydedilemedi; sayfa kapanınca kaybolur. \"Sözlüğü indir\" ile yedekleyin.", true);
+        }
+    }
+
     function grupDegeri(k, alan) {
         if (!GRUPLANAN.has(alan)) return alanDegeri(k, alan);
         const ham = String(k.cevaplar[alan] ?? "").trim();
         if (!ham) return "";
-        return grupHaritasi.get(`${alan}|${grupAnahtari(ham) || kucuk(ham)}`) || ham;
+        const anahtar = otoAnahtar(ham);
+        return sozluk[alan]?.[anahtar] || grupHaritasi.get(`${alan}|${anahtar}`) || ham;
     }
 
+    // Departman, bölüm, ünvan, vardiya ve görüşmeci her yerde standart adıyla görünür
     function alanDegeri(k, alan) {
+        if (GRUPLANAN.has(alan)) return grupDegeri(k, alan);
         if (alan === "durum") return k.durum === "tamamlandi" ? "Tamamlandı" : "Taslak";
         if (alan === "ad" || alan === "doluluk" || alan === "gorev") return k[alan];
         if (alan === "form_tarihi") return k.form_tarihi;
@@ -271,7 +304,7 @@
         $("filtreSayac").textContent = `${liste.length} / ${kayitlar.length} kişi`;
         const cizici = {
             kisiler: kisiTablosuCiz, soru: soruCiz, gorev: gorevHavuzuCiz,
-            karsilastirma: karsilastirmaCiz, rapor: raporAgaciCiz, kalite: kaliteCiz
+            karsilastirma: karsilastirmaCiz, rapor: raporAgaciCiz, kalite: kaliteCiz, sozluk: sozlukCiz
         };
         if (ANALIZLER[durum.sekme]) analizSekmesiCiz(durum.sekme, liste);
         else cizici[durum.sekme](liste);
@@ -353,7 +386,8 @@
                     if (s.id === "form_tarihi") return `<td>${esc(tarihFormatlaTR(v))}</td>`;
                     if (s.id === "doluluk") return `<td class="admin-sayi">%${v}</td>`;
                     if (s.id === "ad") return `<td><strong>${esc(v)}</strong>${k.duzeltmeler?.length ? ` <span class="admin-etiket" title="${k.duzeltmeler.length} alan panelde düzeltildi">düzeltildi</span>` : ""}${terim ? aramaBaglami(k, terim) : ""}</td>`;
-                    return `<td class="${s.sayi ? "admin-sayi" : ""}">${esc(v || "-")}</td>`;
+                    const ham = GRUPLANAN.has(s.id) ? String(k.cevaplar[s.id] ?? "").trim() : v;
+                    return `<td class="${s.sayi ? "admin-sayi" : ""}"${ham !== v ? ` title="Formdaki yazım: ${esc(ham)}"` : ""}>${esc(v || "-")}</td>`;
                 }).join("")}</tr>`).join("") : `<tr><td colspan="${KISI_SUTUNLARI.length}" class="admin-bos-satir">Filtrelere uyan kişi yok.</td></tr>`}</tbody>`;
     }
 
@@ -591,6 +625,113 @@
         if (bosMu(c.gorusmeci)) ekle("Eksik bilgi", "Görüşmeyi yapan kişi girilmemiş");
         if (k.durum !== "tamamlandi") ekle("Taslak", "Kayıt tamamlanmamış (taslak)");
         return sorunlar;
+    }
+
+    // ---- ad eşleme sözlüğü (arayüz) ----
+    function sozlukGruplari(alan) {
+        const gruplar = new Map();
+        kayitlar.forEach((k) => {
+            const ham = String(k.cevaplar[alan] ?? "").trim();
+            if (!ham) return;
+            const anahtar = otoAnahtar(ham);
+            const g = gruplar.get(anahtar) || { anahtar, yazimlar: new Map(), kisiler: [] };
+            g.yazimlar.set(ham, (g.yazimlar.get(ham) || 0) + 1);
+            g.kisiler.push(k);
+            gruplar.set(anahtar, g);
+        });
+        return [...gruplar.values()].map((g) => {
+            const oto = grupHaritasi.get(`${alan}|${g.anahtar}`) || [...g.yazimlar.keys()][0];
+            const standart = sozluk[alan]?.[g.anahtar] || "";
+            return { ...g, oto, standart, gecerli: standart || oto };
+        });
+    }
+
+    // Aynı şeyin farklı yazımı olabilecek gruplar: biri diğerini kapsıyor ya da 1-2 harf farkı var
+    function benzerOneriler(alan, gruplar) {
+        const kelimeler = (m) => siklikNormal(m).replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+        const tekKelimeOlur = ["vardiya", "gorusmeci", "departman"].includes(alan);
+        const yoksay = new Set(sozluk._yoksay?.[alan] || []);
+        const standartlar = new Map();
+        gruplar.forEach((g) => {
+            const s = standartlar.get(g.gecerli) || { ad: g.gecerli, gruplar: [], kisi: 0 };
+            s.gruplar.push(g);
+            s.kisi += g.kisiler.length;
+            standartlar.set(g.gecerli, s);
+        });
+        const liste = [...standartlar.values()];
+        const oneriler = [];
+        for (let i = 0; i < liste.length; i++) {
+            for (let j = i + 1; j < liste.length; j++) {
+                const a = liste[i], b = liste[j];
+                const cift = [kucuk(a.ad), kucuk(b.ad)].sort().join("|");
+                if (yoksay.has(cift)) continue;
+                const ka = kelimeler(a.ad), kb = kelimeler(b.ad);
+                const [kisa, uzun] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
+                const kapsar = kisa.length > 0 && kisa.length < uzun.length && kisa.every((w) => uzun.includes(w)) && (kisa.length >= 2 || tekKelimeOlur);
+                const na = ka.join(" "), nb = kb.join(" ");
+                const enKisa = Math.min(na.length, nb.length);
+                const yakin = na !== nb && enKisa >= 6 && harfFarki(na, nb) <= (enKisa >= 12 ? 2 : 1);
+                if (!kapsar && !yakin && na !== nb) continue;
+                // Daha çok kişide geçen ad standart olur; eşitse uzun (daha açıklayıcı) olan.
+                // Kişi adlarında tam ad ("Burak Konca") kısasına ("Burak") tercih edilir
+                const tamAd = kapsar && (alan === "vardiya" || alan === "gorusmeci");
+                const bTercih = tamAd ? kb.length > ka.length : b.kisi > a.kisi || (b.kisi === a.kisi && b.ad.length > a.ad.length);
+                const [hedef, kaynak] = bTercih ? [b, a] : [a, b];
+                oneriler.push({ kaynak, hedef, cift, neden: na === nb ? "noktalama farkı" : kapsar ? "biri diğerini kapsıyor" : "yazım farkı" });
+            }
+        }
+        return oneriler.sort((x, y) => y.kaynak.kisi + y.hedef.kisi - x.kaynak.kisi - x.hedef.kisi).slice(0, 40);
+    }
+
+    function sozlukCiz() {
+        const alan = durum.sozlukAlan;
+        $("sozlukAlanlar").innerHTML = SOZLUK_ALANLARI.map((a) => {
+            const n = Object.keys(sozluk[a.id] || {}).length;
+            return `<button type="button" class="admin-cip-btn${a.id === alan ? " secili" : ""}" data-sozluk-alan="${a.id}">${esc(a.ad)}${n ? ` <span class="admin-not">${n}</span>` : ""}</button>`;
+        }).join("");
+        const gruplar = sozlukGruplari(alan).sort((a, b) => karsilastir(a.gecerli, b.gecerli) || b.kisiler.length - a.kisiler.length);
+        const yazimSayisi = new Set(kayitlar.map((k) => String(k.cevaplar[alan] ?? "").trim()).filter(Boolean)).size;
+        const standartlar = [...new Set(gruplar.map((g) => g.gecerli))].sort(karsilastir);
+        const oneriler = benzerOneriler(alan, gruplar);
+        const alanAdi = SOZLUK_ALANLARI.find((a) => a.id === alan).ad;
+        const kisiSay = (n) => `<span class="admin-not">${n} kişi</span>`;
+        $("sozlukIcerik").innerHTML = `
+            <p class="admin-not"><strong>${yazimSayisi}</strong> farklı yazım → <strong>${standartlar.length}</strong> standart ${esc(kucuk(alanAdi))}.
+                Büyük/küçük harf, Türkçe karakter ve "Departmanı" gibi ekler zaten birleşir. Aynı standart adı yazdığınız satırlar tek grup olur.</p>
+            <datalist id="sozlukListe">${standartlar.map((s) => `<option value="${esc(s)}"></option>`).join("")}</datalist>
+            ${oneriler.length ? `${altBaslik("Benzer görünenler", `${oneriler.length} öneri; aynıysa Eşle, farklıysa Yoksay`)}
+                <div class="table-wrap admin-tablo-sar"><table class="answer-table admin-tablo"><thead><tr><th>Yazım</th><th>Önerilen standart ad</th><th>Neden</th><th></th></tr></thead><tbody>
+                ${oneriler.map((o) => `<tr><td>${esc(o.kaynak.ad)} ${kisiSay(o.kaynak.kisi)}</td><td>${esc(o.hedef.ad)} ${kisiSay(o.hedef.kisi)}</td><td class="admin-not">${esc(o.neden)}</td>
+                    <td class="admin-sozluk-islem"><button type="button" class="button secondary small" data-sozluk-esle="${esc(o.kaynak.ad)}" data-hedef="${esc(o.hedef.ad)}">Eşle</button>
+                    <button type="button" class="button ghost small" data-sozluk-yoksay="${esc(o.cift)}">Yoksay</button></td></tr>`).join("")}
+                </tbody></table></div>` : ""}
+            ${altBaslik(`Tüm ${kucuk(alanAdi)} yazımları`)}
+            <div class="table-wrap admin-tablo-sar"><table class="answer-table admin-tablo admin-sozluk-tablo"><thead><tr><th>Formdaki yazım(lar)</th><th>Kişi</th><th>Standart ad</th><th></th></tr></thead><tbody>
+            ${gruplar.length ? gruplar.map((g) => `<tr${g.standart ? ` class="admin-sozluk-elle"` : ""}>
+                <td>${[...g.yazimlar.entries()].map(([y, n]) => `${esc(y)}${n > 1 ? ` <span class="admin-not">×${n}</span>` : ""}`).join("<br>")}</td>
+                <td class="admin-sayi"><span title="${esc(g.kisiler.map((k) => k.ad).join(", "))}">${g.kisiler.length}</span></td>
+                <td><input class="input" list="sozlukListe" data-sozluk-anahtar="${esc(g.anahtar)}" value="${esc(g.standart)}" placeholder="${esc(g.oto)}" aria-label="${esc(g.oto)} için standart ad"></td>
+                <td>${g.standart ? `<button type="button" class="button ghost small" data-sozluk-kaldir="${esc(g.anahtar)}" title="Elle eşlemeyi kaldır">Kaldır</button>` : ""}</td>
+            </tr>`).join("") : `<tr><td colspan="4" class="admin-bos-satir">Bu alanda cevap yok.</td></tr>`}
+            </tbody></table></div>`;
+    }
+
+    // Bir yazım grubunu standart ada bağla; boş ya da otomatik adla aynıysa eşleme kaldırılır
+    function sozlukAyarla(alan, anahtar, deger) {
+        const temiz = String(deger ?? "").replace(/\s+/g, " ").trim();
+        const oto = grupHaritasi.get(`${alan}|${anahtar}`);
+        sozluk[alan] = { ...(sozluk[alan] || {}) };
+        if (!temiz || temiz === oto) delete sozluk[alan][anahtar];
+        else sozluk[alan][anahtar] = temiz;
+        if (!Object.keys(sozluk[alan]).length) delete sozluk[alan];
+        // Eski standart adla seçilmiş filtre artık eşleşmeyebilir
+        if (durum.filtre[alan] !== undefined) durum.filtre[alan] = "";
+    }
+
+    // Bir standart adın altındaki tüm yazım gruplarını başka bir standart ada taşı
+    function sozlukBirlestir(alan, kaynakAd, hedefAd) {
+        sozlukGruplari(alan).filter((g) => g.gecerli === kaynakAd).forEach((g) => sozlukAyarla(alan, g.anahtar, hedefAd));
+        // Hedef de otomatik adıyla duruyorsa olduğu gibi kalır
     }
 
     function kaliteCiz(liste) {
@@ -2044,6 +2185,20 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             document.querySelector('[data-sekme="kisiler"]').click();
             return;
         }
+        const sozlukAlan = e.target.closest("[data-sozluk-alan]");
+        if (sozlukAlan) { durum.sozlukAlan = sozlukAlan.dataset.sozlukAlan; ciz(); return; }
+        const esle = e.target.closest("[data-sozluk-esle]");
+        if (esle) { sozlukBirlestir(durum.sozlukAlan, esle.dataset.sozlukEsle, esle.dataset.hedef); sozlukYaz(); ciz(); return; }
+        const kaldir = e.target.closest("[data-sozluk-kaldir]");
+        if (kaldir) { sozlukAyarla(durum.sozlukAlan, kaldir.dataset.sozlukKaldir, ""); sozlukYaz(); ciz(); return; }
+        const yoksay = e.target.closest("[data-sozluk-yoksay]");
+        if (yoksay) {
+            sozluk._yoksay = { ...(sozluk._yoksay || {}) };
+            sozluk._yoksay[durum.sozlukAlan] = [...new Set([...(sozluk._yoksay[durum.sozlukAlan] || []), yoksay.dataset.sozlukYoksay])];
+            sozlukYaz();
+            ciz();
+            return;
+        }
         const tur = e.target.closest("[data-kalite-tur]");
         if (tur) { durum.kaliteTur = durum.kaliteTur === tur.dataset.kaliteTur ? null : tur.dataset.kaliteTur; ciz(); return; }
         const alt = e.target.closest("[data-alt-sekme]");
@@ -2064,6 +2219,49 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     $("gorevGrupla").addEventListener("change", (e) => { durum.gorevGrupla = e.target.checked; ciz(); });
     document.querySelector("main").addEventListener("change", (e) => {
         if (e.target.matches("[data-tanim-sec]")) { durum.tanimSecim = e.target.value; ciz(); }
+        const sozlukGirdi = e.target.closest("[data-sozluk-anahtar]");
+        if (sozlukGirdi) {
+            sozlukAyarla(durum.sozlukAlan, sozlukGirdi.dataset.sozlukAnahtar, sozlukGirdi.value);
+            sozlukYaz();
+            ciz();
+        }
+    });
+    $("sozlukIndirBtn").addEventListener("click", () => jsonIndir(`ad-esleme-sozlugu-${bugun()}.json`, { surum: 1, ...sozluk }));
+    $("sozlukInput").addEventListener("change", async (e) => {
+        const dosya = e.target.files[0];
+        e.target.value = "";
+        if (!dosya) return;
+        try {
+            const veri = JSON.parse(await dosya.text());
+            if (!veri || typeof veri !== "object" || Array.isArray(veri)) throw new Error("biçim");
+            const yeni = {};
+            SOZLUK_ALANLARI.forEach((a) => {
+                if (veri[a.id] && typeof veri[a.id] === "object") {
+                    yeni[a.id] = Object.fromEntries(Object.entries(veri[a.id]).filter(([, v]) => typeof v === "string" && v.trim()));
+                }
+            });
+            if (veri._yoksay && typeof veri._yoksay === "object") yeni._yoksay = veri._yoksay;
+            const sayi = SOZLUK_ALANLARI.reduce((t, a) => t + Object.keys(yeni[a.id] || {}).length, 0);
+            if (Object.keys(sozluk).length && !confirm(`Mevcut sözlük, dosyadaki ${sayi} eşlemeyle değiştirilsin mi?`)) return;
+            sozluk = yeni;
+            SOZLUK_ALANLARI.forEach((a) => { durum.filtre[a.id] = durum.filtre[a.id] !== undefined ? "" : undefined; });
+            sozlukYaz();
+            mesajGoster(`Sözlük yüklendi: ${sayi} eşleme.`);
+            ciz();
+        } catch (hata) {
+            mesajGoster("Sözlük dosyası okunamadı (ad eşleme sözlüğü JSON'u bekleniyor).", true);
+        }
+    });
+    $("sozlukSifirlaBtn").addEventListener("click", () => {
+        const alan = durum.sozlukAlan;
+        const n = Object.keys(sozluk[alan] || {}).length;
+        if (!n && !sozluk._yoksay?.[alan]) return;
+        if (!confirm(`${SOZLUK_ALANLARI.find((a) => a.id === alan).ad} için ${n} elle eşleme ve yoksayılan öneriler silinsin mi?`)) return;
+        delete sozluk[alan];
+        if (sozluk._yoksay) delete sozluk._yoksay[alan];
+        if (durum.filtre[alan] !== undefined) durum.filtre[alan] = "";
+        sozlukYaz();
+        ciz();
     });
     $("grupAlan").addEventListener("change", () => ciz());
 

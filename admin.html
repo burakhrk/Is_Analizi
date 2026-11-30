@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2563eb">
     <title>Analiz Paneli</title>
     <link rel="stylesheet" href="css/style.css?v=16">
-    <link rel="stylesheet" href="css/admin.css?v=7">
+    <link rel="stylesheet" href="css/admin.css?v=8">
 </head>
 <body>
     <div class="app-shell">
@@ -71,6 +71,7 @@
                     <button class="admin-sekme" type="button" role="tab" data-sekme="verim" aria-selected="false">Verimlilik</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="tanim" aria-selected="false">Görev Tanımı</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="kalite" aria-selected="false">Veri Kalitesi</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="sozluk" aria-selected="false">Ad Eşleme</button>
                 </div>
 
                 <section id="sekmeKisiler" class="panel" role="tabpanel" data-sekme-panel="kisiler">
@@ -164,6 +165,23 @@
                     </div>
                     <div id="kaliteIcerik" class="admin-soru-icerik"></div>
                 </section>
+
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="sozluk">
+                    <div class="panel-header admin-soru-baslik">
+                        <div id="sozlukAlanlar" class="admin-cipler"></div>
+                        <div class="admin-filtre-islem">
+                            <button id="sozlukIndirBtn" class="button secondary small" type="button" title="Eşlemeleri yedekleyin ya da başka bir bilgisayara taşıyın">Sözlüğü indir</button>
+                            <label class="button secondary small file-button">
+                                Sözlük yükle
+                                <input id="sozlukInput" type="file" accept="application/json,.json">
+                            </label>
+                            <button id="sozlukSifirlaBtn" class="button ghost small" type="button">Bu alanı sıfırla</button>
+                        </div>
+                    </div>
+                    <p class="admin-not">Aynı birim, ünvan ya da kişinin farklı yazımlarını tek standart ada bağlayın. Filtreler, karşılaştırma ve tüm analizler standart adı kullanır;
+                        kayıtlardaki cevaplar ve Word çıktısı değişmez. Sözlük bu tarayıcıda saklanır.</p>
+                    <div id="sozlukIcerik" class="admin-soru-icerik"></div>
+                </section>
             </div>
         </main>
     </div>
@@ -197,6 +215,6 @@
     <script src="js/questions.js?v=12"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
-    <script src="js/admin.js?v=10"></script>
+    <script src="js/admin.js?v=12"></script>
 </body>
 </html>
