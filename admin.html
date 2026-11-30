@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2563eb">
     <title>Analiz Paneli</title>
     <link rel="stylesheet" href="css/style.css?v=16">
-    <link rel="stylesheet" href="css/admin.css?v=15">
+    <link rel="stylesheet" href="css/admin.css?v=16">
 </head>
 <body>
     <div class="app-shell">
@@ -70,6 +70,7 @@
 
                 <div class="admin-sekmeler" role="tablist">
                     <button class="admin-sekme aktif" type="button" role="tab" data-sekme="kisiler" aria-selected="true">Kişiler</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="yonrapor" aria-selected="false">Yönetim Raporu</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="soru" aria-selected="false">Soru Bazlı</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="gorev" aria-selected="false">Görev Havuzu</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="yuk" aria-selected="false">İş Yükü</button>
@@ -204,6 +205,14 @@
                     <div class="admin-soru-icerik" data-analiz-icerik="isanaliz"></div>
                 </section>
 
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="yonrapor">
+                    <div class="panel-header admin-soru-baslik">
+                        <div class="admin-cipler" data-alt-cipler="yonrapor"></div>
+                        <button class="button secondary small hidden" type="button" data-analiz-csv="yonrapor">CSV indir</button>
+                    </div>
+                    <div class="admin-soru-icerik" data-analiz-icerik="yonrapor"></div>
+                </section>
+
                 <section class="panel hidden" role="tabpanel" data-sekme-panel="kosul">
                     <div class="panel-header admin-soru-baslik">
                         <div class="admin-cipler" data-alt-cipler="kosul"></div>
@@ -277,6 +286,6 @@
     <script src="js/questions.js?v=12"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
-    <script src="js/admin.js?v=34"></script>
+    <script src="js/admin.js?v=35"></script>
 </body>
 </html>

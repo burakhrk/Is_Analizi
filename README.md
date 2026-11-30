@@ -95,6 +95,12 @@ sıkıntısı, eleman yeterliliği, devamsızlık, istenen ek kişi ve organizas
 talebi; başka kadroya devredilmesi istenen işler (5.1, 5.4); yapılamayan işler, yeni
 hizmet önerileri ve koordinasyon sorunları (5.2, 5.3, 5.5); öneri ve engellerin
 (5.10–5.12) 13 temaya dağılımı; organizasyon önerileri (5.13).
+**Yönetim Raporu** sekmesi tüm analizleri kişi adı içermeyen tek bir belgede özetler:
+kapsam ve veri durumu, yönetici özeti, öncelik ve önerilen sorumluyla aksiyon listesi,
+bölüm bazında kadro / risk / iş yükü tablosu, iş yükü ve verimlilik, kademe bazında
+işe alım kriterleri, eğitim ihtiyaçları, performans, çalışma koşulları, çalışma iklimi
+(yalnızca toplu sayılar), öneri temaları ve yöntem / sınırlılıklar. Filtrelere uyar
+(bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
 **Çalışma Koşulları** sekmesi olumsuz çalışma koşullarını gösterir: bölüm risk kartı
 (en yüksek iş kazası riski, başlıca ortam koşulları, fiziksel efor, fazla mesai ve nöbet,
 kapasite doluluğu, memnuniyet), şiddet × sıklık risk matrisi ve yüksek riskli çalışanlar,

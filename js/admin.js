@@ -3281,6 +3281,236 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // =====================================================================
+    // Yönetim raporu: tüm analizlerin kişi adı içermeyen özeti (filtrelere uyar).
+    // Word (.doc) ya da yazdır / PDF olarak alınır.
+    // =====================================================================
+    const rTablo = (basliklar, satirlar, bos = "Veri yok.") => (satirlar.length
+        ? `<table class="admin-tanim-tablo"><thead><tr>${basliklar.map((b) => `<th>${esc(b)}</th>`).join("")}</tr></thead>
+            <tbody>${satirlar.map((s) => `<tr>${s.map((h, i) => `<td${i && typeof h === "number" ? ' class="admin-sayi"' : ""}>${esc(h)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+        : `<p class="admin-not">${esc(bos)}</p>`);
+    const yuzde = (a, b) => (b ? `%${Math.round((a / b) * 100)}` : "-");
+    const virgul = (n, b = 1) => (n == null || Number.isNaN(n) ? "-" : n.toFixed(b).replace(".", ","));
+
+    function raporVerisi(liste) {
+        const n = liste.length;
+        const say = (fn) => liste.filter(fn).length;
+        const bolumler = bolumGruplari(liste);
+        const tarihler = liste.map((k) => k.form_tarihi).filter(Boolean).sort();
+        // Kadro ve memnuniyet
+        const memnuniyet = ort(liste.map((k) => parseFloat(k.cevaplar.memnuniyet)));
+        const sikinti = say((k) => evetHayir(k.cevaplar.personel_sikintisi) === "Evet");
+        const yetersiz = say((k) => yeterlilik(k.cevaplar.eleman_yeterli_mi) === "Yetersiz");
+        const devamsiz = say((k) => iceriyor(metinNormal(`${k.cevaplar.eleman_yeterli_mi || ""} ${k.cevaplar.personel_sikintisi || ""} ${k.cevaplar.iyilestirme_engelleri || ""}`), ["devamsiz", "gelmeyen", "izinli", "raporlu"]).length > 0);
+        const orgIsteyen = say((k) => evetHayir(k.cevaplar.org_degisikligi) === "Evet");
+        const devret = liste.reduce((t, k) => t + tabloSatirlari(k.cevaplar, "yapilmamasi", "is").filter((r) => !YOK_DEGER.test(String(r.is).trim())).length, 0);
+        // İş yükü
+        const yukler = liste.map(isYuku).filter((y) => y.hesaplanan);
+        const asiri = yukler.filter((y) => y.oran > 1.5).length;
+        const dusuk = yukler.filter((y) => y.oran < 0.6).length;
+        const otomasyonSaat = gorevSatirlari(liste).filter((s) => iceriyor(metinNormal(s.metin), OTOMASYON_KOKLERI).length >= 2).reduce((t, s) => t + (s.aylik || 0), 0) / 60;
+        const yedekRisk = say((k) => {
+            const c = k.cevaplar;
+            const yedek = (Array.isArray(c.vekalet_eden) ? c.vekalet_eden : []).some((s) => String(s).trim() && !YOK_DEGER.test(String(s).trim()));
+            const bagli = (sayiyaCevir(c.dogrudan_sayi) || 0) + (sayiyaCevir(c.dolayli_sayi) || 0);
+            return !yedek && ((c.gorevler || []).filter((g) => g.sa === "S").length >= 5 || bagli > 0 || sayiyaCevir(c.ayni_unvan_sayisi) === 0 || isYuku(k).oran >= 1);
+        });
+        // Eğitim
+        const egitim = new Map();
+        liste.forEach((k) => egitimIhtiyaclari(k).filter((x) => x.konu !== TEMEL_ISG).forEach((x) => {
+            const m = egitim.get(x.konu) || { konu: x.konu, tur: x.tur, kisi: 0, yuksek: 0 };
+            m.kisi++;
+            if (x.oncelik === 2) m.yuksek++;
+            egitim.set(x.konu, m);
+        }));
+        const egitimListe = [...egitim.values()].sort((a, b) => b.yuksek - a.yuksek || b.kisi - a.kisi);
+        // Performans
+        const olculmuyor = say((k) => String(k.cevaplar.performans_olcum ?? "").trim() === "Hayır");
+        const gostergeYazan = say((k) => beyanGostergeleri(k.cevaplar).length > 0);
+        // Koşullar
+        const kosul = liste.map(kisiKosullari);
+        const kazaYuksek = kosul.filter((x) => (x.kaza ?? 0) >= 6).length;
+        const meslekYuksek = kosul.filter((x) => (x.meslek ?? 0) >= 6).length;
+        const faktor = new Map();
+        kosul.forEach((x) => x.faktorler.forEach((f) => faktor.set(f, (faktor.get(f) || 0) + 1)));
+        const iyilestirme = new Map();
+        kosul.forEach((x) => x.maddeler.forEach((m) => m.kategoriler.forEach((c) => iyilestirme.set(c, (iyilestirme.get(c) || 0) + 1))));
+        // İklim
+        const iklim = liste.map(iklimIsaretleri);
+        const iklimYuksek = iklim.filter((x) => x.siddet === 2).length;
+        const iklimKat = IKLIM_KATEGORILERI.map((kt) => [kt.ad, iklim.filter((x) => x.kategoriler.includes(kt)).length]).filter(([, s]) => s);
+        // Öneri temaları
+        const oneri = new Map();
+        liste.forEach((k) => {
+            const temalar = new Set(["verimlilik_onerileri", "performans_artirma", "iyilestirme_engelleri"].flatMap((a) => maddeler(k.cevaplar[a]).flatMap(temalariBul)));
+            temalar.forEach((t) => oneri.set(t, (oneri.get(t) || 0) + 1));
+        });
+        const oneriListe = [...oneri.entries()].sort((a, b) => b[1] - a[1]);
+        // Veri kalitesi
+        const taslak = say((k) => k.durum !== "tamamlandi");
+        const gorusmeciYok = say((k) => bosMu(k.cevaplar.gorusmeci));
+        const gorevsiz = say((k) => !(k.cevaplar.gorevler || []).length);
+        return {
+            n, bolumler, tarihler, memnuniyet, sikinti, yetersiz, devamsiz, orgIsteyen, devret, yukler, asiri, dusuk, otomasyonSaat, yedekRisk,
+            egitimListe, olculmuyor, gostergeYazan, kosul, kazaYuksek, meslekYuksek, faktor, iyilestirme, iklim, iklimYuksek, iklimKat, oneriListe,
+            taslak, gorusmeciYok, gorevsiz, dusukMemnun: say((k) => ["1", "2"].includes(String(k.cevaplar.memnuniyet)))
+        };
+    }
+
+    function raporAksiyonlari(v) {
+        const a = [];
+        const ekle = (oncelik, alan, aksiyon, sorumlu) => a.push([oncelik, alan, aksiyon, sorumlu]);
+        if (v.kazaYuksek || v.meslekYuksek) ekle("Yüksek", "İş sağlığı ve güvenliği", `${v.kazaYuksek} çalışan iş kazası, ${v.meslekYuksek} çalışan meslek hastalığı riskini yüksek değerlendiriyor; bu görevler için İSG risk değerlendirmesi ve KKD kontrolü yapılmalı.`, "İSG uzmanı");
+        if (v.iklimYuksek) ekle("Yüksek", "Çalışma iklimi", `${v.iklimYuksek} görüşmede psikolojik taciz / aşağılama işareti var; gizlilik içinde, ilgili taraflar dinlenerek incelenmeli.`, "İK / etik kurul");
+        if (v.sikinti / v.n >= 0.3) ekle("Yüksek", "Kadro ve iş gücü", `${v.sikinti} kişi personel sıkıntısı, ${v.devamsiz} kişi devamsızlık / izin kaynaklı aksama belirtiyor; bölüm bazında iş gücü planı ve devamsızlık takibi yapılmalı.`, "İK, üretim yönetimi");
+        if (v.olculmuyor / v.n >= 0.5) ekle("Orta", "Performans", `${v.olculmuyor} kişi performansın ölçülmediğini söylüyor; Performans sekmesindeki kademe bazlı gösterge taslakları birim yöneticileriyle kesinleştirilmeli.`, "İK, birim yöneticileri");
+        if (v.devret) ekle("Orta", "Görev netliği", `${v.devret} iş, yapan kişi tarafından başka bir kadroya ait görülüyor; sahipliği karara bağlanıp görev tanımlarına yansıtılmalı.`, "Birim yöneticileri, İK");
+        if (v.yedekRisk) ekle("Orta", "Yedeklilik", `${v.yedekRisk} pozisyonda vekâlet eden yok ve iş kritik (çok sayıda sürekli görev, bağlı personel ya da tek kişi); çapraz eğitimle yedek yetiştirilmeli.`, "Birim yöneticileri");
+        const egitimYuksek = v.egitimListe.filter((e) => e.yuksek).slice(0, 3);
+        if (egitimYuksek.length) ekle("Orta", "Eğitim", `Öncelikli eğitim konuları: ${egitimYuksek.map((e) => `${e.konu} (${e.kisi} kişi)`).join(", ")}.`, "İK, İSG");
+        const iyiTop = [...v.iyilestirme.entries()].sort((a, b) => b[1] - a[1])[0];
+        if (iyiTop) ekle("Orta", "Çalışma ortamı", `En sık iyileştirme talebi "${iyiTop[0]}" (${iyiTop[1]} madde); Çalışma Koşulları sekmesindeki listeden bölüm bazında plan yapılmalı.`, "Bölüm yöneticileri, teknik / idari işler");
+        const ucret = v.oneriListe.find(([t]) => t.startsWith("Ücret"));
+        if (ucret && ucret[1] / v.n >= 0.25) ekle("Orta", "Ücret ve yan haklar", `${ucret[1]} kişi ücret, prim ya da yan hak önerisinde bulunuyor; prim / ödül sistemi ve yan haklar değerlendirilmeli.`, "Üst yönetim, İK");
+        if (v.orgIsteyen) ekle("Orta", "Organizasyon", `${v.orgIsteyen} kişi organizasyon şemasında değişiklik öneriyor (İşin Analizi > Organizasyon); öneriler yönetimle değerlendirilmeli.`, "Üst yönetim");
+        if (v.otomasyonSaat >= 20) ekle("Düşük", "Verimlilik", `Ayda yaklaşık ${dk(v.otomasyonSaat)} saat tekrarlayan veri, evrak ve iletim işi var; sistem entegrasyonu ve form otomasyonu için değerlendirilmeli.`, "Bilgi işlem, ilgili birimler");
+        if (v.asiri) ekle("Düşük", "Veri kalitesi", `${v.asiri} kişinin süre beyanı kapasitenin 1,5 katını aşıyor; görüşmeciyle gözden geçirilip panelde düzeltilmeli.`, "Görüşmeciler");
+        return a;
+    }
+
+    function yonetimRaporuHtml(liste) {
+        const v = raporVerisi(liste);
+        const filtre = FILTRE_ALANLARI.filter((f) => durum.filtre[f.id]).map((f) => `${f.ad}: ${durum.filtre[f.id]}`);
+        const tarih = v.tarihler.length ? `${tarihFormatlaTR(v.tarihler[0])} – ${tarihFormatlaTR(v.tarihler[v.tarihler.length - 1])}` : "-";
+        const oz = [
+            `${v.n} çalışanla görüşüldü (${v.bolumler.length} bölüm); ortalama iş memnuniyeti ${virgul(v.memnuniyet)} / 5, ${v.dusukMemnun} kişi memnuniyetini 1-2 olarak değerlendiriyor.`,
+            `${v.sikinti} kişi (${yuzde(v.sikinti, v.n)}) personel sıkıntısı, ${v.yetersiz} kişi eleman yetersizliği, ${v.devamsiz} kişi devamsızlık / izin kaynaklı aksama belirtiyor.`,
+            `${v.kazaYuksek} çalışan iş kazası, ${v.meslekYuksek} çalışan meslek hastalığı riskini yüksek görüyor; en sık ortam koşulları ${[...v.faktor.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f, s]) => `${f.toLocaleLowerCase("tr-TR")} (${s})`).join(", ") || "-"}.`,
+            `${v.olculmuyor} kişi (${yuzde(v.olculmuyor, v.n)}) performansının ölçülmediğini söylüyor; yalnızca ${v.gostergeYazan} kişi bir performans göstergesi tanımlayabildi.`,
+            `${v.iklim.filter((x) => x.sosyalVar).length} kişi sosyal sorun bildirdi; ${v.iklimYuksek} görüşmede psikolojik taciz ya da aşağılama işareti var.`,
+            `${v.yedekRisk} pozisyonda vekâlet eden yok ve iş kritik; ${v.devret} iş başka bir kadroya ait görülüyor.`,
+            v.oneriListe.length ? `Çalışanların en sık öneri ve engel temaları: ${v.oneriListe.slice(0, 3).map(([t, s]) => `${t.toLocaleLowerCase("tr-TR")} (${s} kişi)`).join(", ")}.` : "",
+            `Ayda yaklaşık ${dk(v.otomasyonSaat)} saat tekrarlayan veri, evrak ve iletim işi otomasyon adayı.`
+        ].filter(Boolean);
+        const aksiyon = raporAksiyonlari(v);
+        // Bölüm tablosu
+        const bolumSatir = v.bolumler.map(([b, ks]) => {
+            const x = ks.map(kisiKosullari);
+            const y = ks.map(isYuku).filter((z) => z.hesaplanan);
+            const fk = new Map();
+            x.forEach((z) => z.faktorler.forEach((f) => fk.set(f, (fk.get(f) || 0) + 1)));
+            return [b, ks.length, virgul(ort(ks.map((k) => parseFloat(k.cevaplar.memnuniyet)))),
+                ks.filter((k) => evetHayir(k.cevaplar.personel_sikintisi) === "Evet").length,
+                y.length ? `%${Math.round(ort(y.map((z) => z.oran * 100)))}` : "-",
+                riskSinifi(Math.max(-1, ...x.map((z) => z.kaza ?? -1)) < 0 ? null : Math.max(...x.map((z) => z.kaza ?? 0))),
+                [...fk.entries()].sort((a, c) => c[1] - a[1]).slice(0, 2).map(([f]) => f).join(", ") || "-",
+                virgul(ort(x.map((z) => z.mesai))),
+                ks.filter((k) => iklimIsaretleri(k).kategoriler.length).length];
+        });
+        // Kademe bazında işe alım
+        const kademeler = new Map();
+        liste.forEach((k) => { const d = kademe(k); if (!kademeler.has(d)) kademeler.set(d, []); kademeler.get(d).push(k); });
+        const kademeSatir = KADEME_SIRASI.filter((d) => kademeler.has(d)).map((d) => {
+            const p = iseAlimProfili(kademeler.get(d));
+            const bul = (kr) => p.satirlar.find((s) => s.kriter === kr)?.oneri || "-";
+            const temel = p.satirlar.filter((s) => s.kriter === "Yetkinlik" && s.durum === "Temel").slice(0, 4).map((s) => s.oneri).join(", ") || "-";
+            return [d, p.n, bul("Asgari eğitim düzeyi"), bul("Asgari deneyim süresi"), temel, bul("Fiziksel efor"), bul("İş başı eğitim süresi")];
+        });
+        const yukDag = [["Aşırı (%150 üstü)", v.yukler.filter((y) => y.oran > 1.5).length], ["Yüksek (%110-150)", v.yukler.filter((y) => y.oran > 1.1 && y.oran <= 1.5).length],
+            ["Olağan (%60-110)", v.yukler.filter((y) => y.oran >= 0.6 && y.oran <= 1.1).length], ["Düşük (%60 altı)", v.yukler.filter((y) => y.oran < 0.6).length]];
+        return `<article class="admin-tanim admin-rapor" id="raporBelge">
+            <h1>İş Analizi Yönetim Raporu</h1>
+            <p><strong>Tarih:</strong> ${esc(tarihFormatlaTR(bugun()))} · <strong>Görüşme dönemi:</strong> ${esc(tarih)} · <strong>Kapsam:</strong> ${v.n} çalışan, ${v.bolumler.length} bölüm
+                ${filtre.length ? ` · <strong>Filtre:</strong> ${esc(filtre.join(", "))}` : ""}</p>
+            <p class="admin-not">Veri durumu: ${v.taslak} kayıt taslak, ${v.gorusmeciYok} kayıtta görüşmeci, ${v.gorevsiz} kayıtta görev bilgisi yok. Rapor kişi adı içermez; bulgular
+                çalışan beyanlarına dayanır ve birim yöneticileriyle doğrulanmalıdır.</p>
+
+            <h2>1. Yönetici özeti</h2>
+            <ul>${oz.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>
+
+            <h2>2. Önerilen aksiyonlar</h2>
+            ${rTablo(["Öncelik", "Alan", "Aksiyon", "Önerilen sorumlu"], aksiyon, "Aksiyon önerisi çıkmadı.")}
+
+            <h2>3. Organizasyon ve kadro</h2>
+            ${rTablo(["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Kapasite doluluğu (beyan)", "En yüksek kaza riski", "Başlıca ortam koşulları", "Fazla mesai (saat/ay)", "İklim işareti"], bolumSatir)}
+            <p>${v.orgIsteyen} kişi organizasyon şemasında değişiklik öneriyor; ${v.devret} iş, yapan kişi tarafından başka bir kadroya ait görülüyor.</p>
+
+            <h2>4. İş yükü ve verimlilik</h2>
+            <p>Kapasite ayda 180 saat (haftalık 45 saat × 4) kabul edilmiştir. Görev süresi beyanlarının kapasiteye oranı:</p>
+            ${rTablo(["Durum", "Kişi"], yukDag)}
+            <p>Beyanların ${v.asiri} tanesi kapasitenin 1,5 katını aştığından kişiler arası karşılaştırmalarda süreler kişinin görev paylarına göre 180 saate ölçeklenmiştir.
+                Ayda yaklaşık <strong>${dk(v.otomasyonSaat)} saat</strong> tekrarlayan veri, evrak ve iletim işi otomasyon adayıdır (${esc(SURE_ESASLARI[durum.sureEsasi])}).
+                ${v.yedekRisk} pozisyonda vekâlet eden yoktur ve iş kritiktir.</p>
+
+            <h2>5. Görev tanımı ve işe alım kriterleri</h2>
+            <p class="admin-not">Kademe bazında görüşmelerden çıkarılan öneriler; tüm kriterler ve ünvan bazında görev tanımları panelin Görev Tanımı sekmesinden alınabilir.</p>
+            ${rTablo(["Kademe", "Görüşme", "Asgari eğitim", "Deneyim", "Temel yetkinlikler", "Fiziksel efor", "İş başı eğitimi"], kademeSatir)}
+
+            <h2>6. Eğitim ihtiyaçları</h2>
+            <p>Temel İSG eğitimi tüm çalışanlar için yasal yükümlülüktür. Diğer öncelikli konular:</p>
+            ${rTablo(["Eğitim konusu", "Tür", "Kişi", "Yüksek öncelikli"], v.egitimListe.slice(0, 12).map((e) => [e.konu, EGITIM_TURLERI[e.tur], e.kisi, e.yuksek]))}
+
+            <h2>7. Performans yönetimi</h2>
+            <p>${v.olculmuyor} kişi (${yuzde(v.olculmuyor, v.n)}) faaliyet sonuçlarının ölçülmediğini söylüyor; ${v.gostergeYazan} kişi gösterge tanımlayabildi. Panel; ana görevlerden
+                (verimlilik), olası hatalardan (kalite), gönderilen belgelerden (zamanlılık), yapılan kontrollerden (uyum), bağlı personelden (yönetim) ve çalışma ortamından (güvenlik)
+                kademe bazında gösterge taslağı ve değerlendirme formu üretir; hedefler birim yöneticileriyle kesinleştirilmelidir.</p>
+
+            <h2>8. Çalışma koşulları</h2>
+            <p>${v.kazaYuksek} çalışan iş kazası, ${v.meslekYuksek} çalışan meslek hastalığı riskini yüksek değerlendiriyor (şiddet × sıklık ≥ 6). Ortam koşulları:</p>
+            ${rTablo(["Ortam koşulu", "Kişi", "Oran"], [...v.faktor.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([f, s]) => [f, s, yuzde(s, v.n)]))}
+            <p>Açık uçlu cevaplardaki iyileştirme talepleri:</p>
+            ${rTablo(["Kategori", "Madde"], [...v.iyilestirme.entries()].sort((a, b) => b[1] - a[1]).map(([c, s]) => [c, s]))}
+
+            <h2>9. Çalışma iklimi</h2>
+            <p class="admin-not">Gizli: yalnızca toplu sayılar verilmiştir. İşaretler çalışan beyanlarından anahtar kelimeyle çıkarılmıştır, doğrulanmış bulgu değildir; İK / etik kurul
+                sürecinde ilgili taraflar dinlenerek ele alınmalıdır.</p>
+            <p>${v.iklim.filter((x) => x.sosyalVar).length} kişi sosyal sorun bildirdi, ${v.iklim.filter((x) => x.kategoriler.length).length} görüşmede en az bir iklim işareti var.</p>
+            ${rTablo(["Kategori", "Görüşme"], v.iklimKat)}
+
+            <h2>10. Çalışanların öneri ve engel temaları</h2>
+            ${rTablo(["Tema", "Kişi"], v.oneriListe.slice(0, 10))}
+
+            <h2>11. Yöntem ve sınırlılıklar</h2>
+            <ul>
+                <li>Veriler yarı yapılandırılmış iş analizi görüşmelerinden alınmıştır; serbest metin cevaplar anahtar kelimeyle sınıflandırılmıştır.</li>
+                <li>Görev süreleri çalışan beyanıdır; aynı anda yürüyen işler ayrı ayrı yazıldığında toplamlar kapasiteyi aşabilir.</li>
+                <li>Risk değerlendirmesi çalışanın algısıdır; İSG uzmanının risk değerlendirmesiyle karşılaştırılmalıdır.</li>
+                <li>Görüşülmeyen çalışanlar kapsama girmez; birimdeki tüm kadroyu temsil etmeyebilir.</li>
+            </ul>
+        </article>`;
+    }
+
+    function raporAnalizi(liste) {
+        return {
+            html: `<div class="admin-tanim-arac">
+                    <button type="button" class="button primary small" data-rapor-word>Word indir</button>
+                    <button type="button" class="button ghost small" data-rapor-yazdir>Yazdır / PDF</button>
+                    <span class="admin-not">Filtreler rapora uygulanır; bir bölüm seçerek bölüm raporu alabilirsiniz. Rapor kişi adı içermez.</span>
+                </div>
+                ${yonetimRaporuHtml(liste)}`,
+            csv: null
+        };
+    }
+
+    function raporWordIndir() {
+        const belge = document.getElementById("raporBelge");
+        if (belge) wordBelgesiIndir(belge.innerHTML, `yonetim-raporu-${bugun()}.doc`, "İş Analizi Yönetim Raporu");
+    }
+
+    function raporYazdir() {
+        const belge = document.getElementById("raporBelge");
+        if (!belge) return;
+        const pencere = window.open("", "_blank");
+        if (!pencere) { alert("Yazdırma penceresi açılamadı (açılır pencere engeli)."); return; }
+        pencere.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>yonetim-raporu-${bugun()}</title>
+            <style>body{font-family:Arial,sans-serif;font-size:10.5pt;margin:24px}h1{font-size:18pt}h2{font-size:13pt;color:#1d4ed8;margin-top:18pt}
+            table{border-collapse:collapse;width:100%;margin:6pt 0}th,td{border:1px solid #999;padding:3px 6px;vertical-align:top;text-align:left}.admin-not{color:#666;font-size:9pt}</style>
+            </head><body>${belge.innerHTML}</body></html>`);
+        pencere.document.close();
+        pencere.focus();
+        pencere.print();
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -3410,6 +3640,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         isanaliz: [{ id: "ozet", ad: "Özet", fn: isAnalizOzet }, { id: "gorev", ad: "Görev dağılımı (5.1, 5.4)", fn: isAnalizGorevDagilimi },
             { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
+        yonrapor: [{ id: "yonetim", ad: "Yönetim raporu", fn: raporAnalizi }],
         kosul: [{ id: "ozet", ad: "Bölüm kartı", fn: kosulOzet }, { id: "risk", ad: "Risk matrisi", fn: kosulRiskMatrisi }, { id: "ortam", ad: "Ortam koşulları", fn: kosulOrtam },
             { id: "sure", ad: "Çalışma süresi ve fiziksel yük", fn: kosulSure }, { id: "iyilestirme", ad: "İyileştirme listesi", fn: kosulIyilestirme }],
         iklim: [{ id: "ozet", ad: "Özet", fn: iklimOzet }, { id: "bildirim", ad: "Beyanlar", fn: iklimBildirimler }, { id: "gecen", ad: "Adı geçen kişiler", fn: iklimAdiGecenler }],
@@ -3888,6 +4119,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return;
         }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
+        if (e.target.closest("[data-rapor-word]")) { raporWordIndir(); return; }
+        if (e.target.closest("[data-rapor-yazdir]")) { raporYazdir(); return; }
         if (e.target.closest("[data-iklim-anonim]")) { durum.iklimAnonim = !durum.iklimAnonim; ciz(); return; }
         if (e.target.closest("[data-perf-word]")) { perfWordIndir(); return; }
         const perfToplu = e.target.closest("[data-perf-toplu]");

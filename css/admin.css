@@ -878,3 +878,23 @@ button.admin-dugum:focus-visible {
 .admin-iklim-beyan .admin-not {
     display: block;
 }
+
+/* Yönetim raporu */
+.admin-rapor {
+    max-width: 1000px;
+}
+
+.admin-rapor h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+}
+
+.admin-rapor h2 {
+    margin: 24px 0 8px;
+    color: var(--primary-dark);
+    font-size: 17px;
+}
+
+.admin-rapor li {
+    margin-bottom: 4px;
+}
