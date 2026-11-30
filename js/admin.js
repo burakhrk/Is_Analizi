@@ -56,7 +56,8 @@
         orgSorunlu: true,
         tabloDuzen: false,
         duzenTaslak: {},
-        duzenSecili: new Set()
+        duzenSecili: new Set(),
+        tamamlamaEsik: 1
     };
 
     const $ = (id) => document.getElementById(id);
@@ -2942,7 +2943,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
 
     let isimOnbellek = { anahtar: null, deger: null };
     function isimSozlugu() {
-        const anahtar = kayitlar.map((k) => k.id).join("|");
+        const anahtar = kayitlar.map((k) => `${k.id}:${k.ad}:${k.cevaplar.ust_amir_ismi ?? ""}:${(k.cevaplar.diger_iletisim || []).map((r) => r.kisi).join(",")}`).join("|");
         if (isimOnbellek.anahtar === anahtar) return isimOnbellek.deger;
         const adlar = new Map();
         const ekle = (ham) => {
@@ -4031,6 +4032,146 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         ciz();
     }
 
+    // =====================================================================
+    // Veri tamamlama: analizleri zayıflatan eksik / okunamayan cevaplar,
+    // etkiledikleri analiz ve görüşmeciye sorulacak soru.
+    // =====================================================================
+    const TAMAMLAMA_ONCELIK = ["Düşük", "Orta", "Yüksek"];
+
+    function eksikBilgiler(k) {
+        const c = k.cevaplar;
+        const kr = kisiKriterleri(k);
+        const y = isYuku(k);
+        const liste = [];
+        const ekle = (oncelik, konu, etki, soru) => liste.push({ oncelik, konu, etki, soru });
+        const bos = (alan) => !varMi(c[alan]) || (Array.isArray(c[alan]) && !c[alan].some((x) => varMi(x)));
+
+        // Kimlik ve organizasyon
+        if (bos("unvan_pozisyon")) ekle(2, "Ünvan", "tüm ünvan / kademe analizleri", "Ünvanınız / pozisyonunuz nedir?");
+        const { birimler, bilgi } = etkinYapi();
+        const birim = birimKontrolu(k, bilgi, birimler);
+        if (birim.tur !== "tamam") ekle(2, "Bölüm / departman", "bölüm ve departman bazındaki tüm analizler, yönetim raporu",
+            `Bağlı olduğunuz departman (ana birim) ve bölüm (alt birim) nedir? (Kontrol: ${birim.durum})`);
+        if (bos("haftalik_gun")) ekle(2, "Haftalık çalışma günü", "iş yükü, kapasite doluluğu, görev yüzdeleri", "Haftada kaç gün çalışıyorsunuz? (5 / 6)");
+        if (bos("gorusmeci")) ekle(1, "Görüşmeci", "takip ve görüşmeci karşılaştırması", "Görüşmeyi kim yaptı?");
+        if (bos("vardiya")) ekle(0, "Vardiya", "vardiya karşılaştırması", "Hangi vardiyada çalışıyorsunuz?");
+
+        // Görevler ve iş yükü
+        const gorevler = (c.gorevler || []).filter((g) => varMi(g.gorev));
+        if (!gorevler.length) ekle(2, "Görevler", "iş yükü, görev tanımı, performans, eğitim, otomasyon", "Görev ve sorumluluklarınızı süre, sıklık ve adetleriyle sayar mısınız?");
+        else {
+            const hesapsiz = (c.gorevler || []).map((g, i) => ({ g, s: y.satirlar[i] })).filter(({ g, s }) => varMi(g.gorev) && s && s.aylik == null);
+            if (hesapsiz.length) ekle(1, `Görev süre / sıklığı (${hesapsiz.length} görev)`, "iş yükü ve görev payları",
+                `Şu görevlerin süresi (dakika) ve sıklığı nedir: ${hesapsiz.slice(0, 4).map(({ g }) => `"${metinKisalt(String(g.gorev).trim(), 50)}"`).join(", ")}${hesapsiz.length > 4 ? " …" : ""}?`);
+            if (y.hesaplanan && y.oran > 1.5) ekle(1, "Görev süreleri (kapasiteyi aşıyor)", "iş yükü, öncelikli bölümler",
+                `Görevlerin toplamı ayda ${dk(y.toplam / 60)} saat çıkıyor (kapasite 180). Süreler işlem başı mı, günlük toplam mı? Aynı anda yapılan işler var mı?`);
+        }
+        if (bos("rol_amaci")) ekle(1, "Görevin amacı", "görev tanımı", "Görevinizin genel amacını bir iki cümleyle anlatır mısınız?");
+
+        // İşe alım ve eğitim
+        if (kr.egitim == null) ekle(1, bos("egitim") ? "Eğitim düzeyi" : "Eğitim düzeyi (okunamadı)", "işe alım kriterleri", "Bu pozisyon için asgari eğitim düzeyi ne olmalı (ilkokul, lise, ön lisans, lisans…)?");
+        if (kr.deneyimAy == null && !kr.deneyimSartDegil) ekle(1, bos("yeni_deneyim") ? "Deneyim süresi" : "Deneyim süresi (okunamadı)", "işe alım kriterleri, eğitim ihtiyacı", "Pozisyona yeni başlayacak kişinin kaç yıl / ay deneyimi olmalı?");
+        if (kr.isbasiAy == null) ekle(1, bos("yetkinlik_suresi") ? "İş başı eğitim süresi" : "İş başı eğitim süresi (okunamadı)", "uyum ve eğitim ihtiyacı", "Yeni gelen biri işi tam yapabilmek için kaç ay iş başı eğitimine ihtiyaç duyar?");
+        if (!kr.sertifikaCevap) ekle(0, "Lisans / sertifika", "işe alım kriterleri, eğitim", "Bu iş için gerekli belge veya sertifika var mı (hijyen, HACCP, forklift…)? Yoksa 'yok' yazın.");
+        if (bos("diger_bilgi_beceri")) ekle(0, "Bilgi ve beceriler", "işe alım yetkinlikleri", "Bu işi yapacak kişide hangi beceriler olmalı?");
+
+        // Riskler ve çalışma koşulları
+        if (!(c.ortamlar || []).length) ekle(1, "Çalışma ortamı", "çalışma koşulları, İSG eğitimleri", "İşinizi hangi ortamlarda yapıyorsunuz (büro, atölye, depo…) ve hangi koşullara maruz kalıyorsunuz?");
+        if (!c.risk_kaza_siddet || !c.risk_kaza_siklik) ekle(1, "İş kazası riski", "risk matrisi, İSG önceliği", "İş kazası riskinin şiddeti ve sıklığı nedir (düşük / orta / yüksek)?");
+        if (isaretli(c.risk_meslek_var) && (!c.risk_meslek_siddet || !c.risk_meslek_siklik)) ekle(1, "Meslek hastalığı riski", "risk matrisi", "Meslek hastalığı riskinin şiddeti ve sıklığı nedir?");
+        // "Yok" geçerli bir cevaptır; yalnızca hiç yazılmamışsa eksik sayılır
+        if (!(c.vekalet_eden || []).some((x) => String(x ?? "").trim() && !anlamsizMi(String(x)))) ekle(1, "Vekâlet eden", "yedeklilik riski", "Siz yokken işinize kim bakıyor? Yoksa 'yok' yazın.");
+
+        // Performans, hata, memnuniyet
+        if (bos("olasi_hatalar")) ekle(0, "Olası hatalar", "kalite göstergeleri, eğitim ihtiyacı", "İşinizde yapılabilecek hatalar neler, kim fark eder?");
+        if (!beyanGostergeleri(c).length) ekle(0, "Performans göstergesi", "performans standartları", "İşinizin başarısı neyle ölçülebilir (miktar, süre, hata sayısı…)?");
+        if (bos("memnuniyet")) ekle(0, "İş memnuniyeti", "memnuniyet, öncelikli bölümler", "İşinizden memnuniyetinizi 1-5 arasında puanlar mısınız?");
+        if (k.durum !== "tamamlandi") ekle(0, "Kayıt durumu", "veri durumu", "Görüşme tamamlandıysa kaydı 'Tamamlandı' yapın.");
+        return liste.sort((a, b) => b.oncelik - a.oncelik);
+    }
+
+    const tamamlamaSorumlu = (k) => alanDegeri(k, "gorusmeci") || "(görüşmeci belirtilmemiş)";
+
+    function tamamlamaOzet(liste) {
+        const satirlar = liste.map((k) => ({ k, e: eksikBilgiler(k) }));
+        const konu = new Map();
+        satirlar.forEach(({ e }) => e.forEach((x) => {
+            const ad = x.konu.replace(/ \(\d+ görev\)$/, "").replace(/ \(okunamadı\)$/, "");
+            const m = konu.get(ad) || { n: 0, oncelik: 0, etki: x.etki };
+            m.n++;
+            m.oncelik = Math.max(m.oncelik, x.oncelik);
+            konu.set(ad, m);
+        }));
+        const yuksekli = satirlar.filter(({ e }) => e.some((x) => x.oncelik === 2)).length;
+        const toplam = satirlar.reduce((t, { e }) => t + e.length, 0);
+        const max = Math.max(1, ...[...konu.values()].map((m) => m.n));
+        const basliklar = ["Eksik bilgi", "Öncelik", "Kişi", "Etkilediği analizler"];
+        const tablo = [...konu.entries()].sort((a, b) => b[1].oncelik - a[1].oncelik || b[1].n - a[1].n).map(([ad, m]) => [ad, oncelikHucre(m.oncelik),
+            { t: String(m.n), h: `<span class="admin-doluluk-sar"><span class="admin-doluluk"><span class="admin-doluluk-bar" style="width:${(m.n / max) * 100}%"></span></span><span class="admin-sayi">${m.n}</span></span>`, s: "admin-doluluk-hucre" },
+            m.etki]);
+        return {
+            html: `<div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${satirlar.filter(({ e }) => e.length).length}</strong> kişide toplam <strong>${toplam}</strong> eksik bilgi var;
+                    <strong>${yuksekli}</strong> kişide analizi doğrudan bozan yüksek öncelikli eksik (ünvan, bölüm / departman, haftalık gün, görevler).</div>
+                <p class="admin-not">Eksikleri ✎ ile kişinin formunda ya da Kişiler &gt; Tabloda düzenle ile tamamlayabilirsiniz; tamamlanan bilgi bütün analizlere ve yönetim raporuna hemen yansır.
+                    "Görüşmeci bazında" görünümü, görüşmecilere verilecek takip listesini üretir.</p>
+                ${tabloHtml(basliklar, tablo, "Eksik bilgi yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function tamamlamaKisi(liste) {
+        const satirlar = siraliKisiler(liste).map((k) => ({ k, e: eksikBilgiler(k) })).filter(({ e }) => e.length)
+            .sort((a, b) => b.e.filter((x) => x.oncelik === 2).length - a.e.filter((x) => x.oncelik === 2).length || b.e.length - a.e.length);
+        const basliklar = ["Kişi", "Görüşmeci", "Bölüm", "Yüksek", "Orta", "Düşük", "Eksikler"];
+        const tablo = satirlar.map(({ k, e }) => [
+            { t: k.ad, h: `${kisiHucre(k).h} <button type="button" class="admin-kisi-link admin-duzenle-kisayol" data-duzenle-ac="${esc(k.id)}" title="Formu düzenle">✎</button>` },
+            tamamlamaSorumlu(k), alanDegeri(k, "bolum") || "-",
+            ...[2, 1, 0].map((o) => sayiHucresi(e.filter((x) => x.oncelik === o).length)),
+            { t: e.map((x) => x.konu).join("; "), h: e.map((x) => `<span title="${esc(x.soru)}">${x.oncelik === 2 ? "<strong>" : ""}${esc(x.konu)}${x.oncelik === 2 ? "</strong>" : ""}</span>`).join(" · ") }]);
+        return {
+            html: `<p class="admin-not">${satirlar.length} kişide eksik var. Kalın olanlar yüksek önceliklidir; sorulacak soruyu görmek için eksiğin üzerine gelin, formu açmak için ✎.</p>
+                ${tabloHtml(basliklar, tablo, "Eksik bilgi yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function takipListesiHtml(liste, kimlik = true) {
+        const gruplar = new Map();
+        siraliKisiler(liste).forEach((k) => {
+            const e = eksikBilgiler(k).filter((x) => x.oncelik >= durum.tamamlamaEsik);
+            if (!e.length) return;
+            const g = tamamlamaSorumlu(k);
+            if (!gruplar.has(g)) gruplar.set(g, []);
+            gruplar.get(g).push({ k, e });
+        });
+        const bolumler = [...gruplar.entries()].sort((a, b) => karsilastir(a[0], b[0])).map(([g, kisiler]) => `<h2>${esc(g)} <span class="admin-not">(${kisiler.length} kişi)</span></h2>
+            ${kisiler.map(({ k, e }) => `<h3>${esc(k.ad)} <span class="admin-not">${esc([alanDegeri(k, "unvan_pozisyon"), alanDegeri(k, "bolum")].filter(Boolean).join(" · "))}</span></h3>
+                <ol>${e.map((x) => `<li>${x.oncelik === 2 ? "<strong>" : ""}${esc(x.soru)}${x.oncelik === 2 ? "</strong>" : ""} <span class="admin-not">(${esc(x.konu)})</span></li>`).join("")}</ol>`).join("")}`);
+        return `<article class="admin-tanim"${kimlik ? ' id="takipBelge"' : ""}>
+            <h1>Veri Tamamlama Takip Listesi</h1>
+            <p class="admin-not">${esc(tarihFormatlaTR(bugun()))} · ${TAMAMLAMA_ONCELIK[durum.tamamlamaEsik]} ve üstü öncelikli eksikler · kalın sorular analizi doğrudan etkiler.
+                Kişisel bilgi içerir; yalnızca ilgili görüşmeciyle paylaşın.</p>
+            ${bolumler.join("") || "<p>Eksik bilgi yok.</p>"}
+        </article>`;
+    }
+
+    function tamamlamaGorusmeci(liste) {
+        return {
+            html: `<div class="admin-tanim-arac">
+                    <div class="admin-cipler">${[[2, "Yalnızca yüksek"], [1, "Orta ve üstü"], [0, "Tümü"]].map(([e, ad]) =>
+                        `<button type="button" class="admin-cip-btn${durum.tamamlamaEsik === e ? " secili" : ""}" data-tamamlama-esik="${e}">${ad}</button>`).join("")}</div>
+                    <button type="button" class="button secondary small" data-takip-word>Takip listesi (Word)</button>
+                </div>
+                ${takipListesiHtml(liste)}`,
+            csv: null
+        };
+    }
+
+    function takipWordIndir() {
+        const belge = document.getElementById("takipBelge");
+        if (belge) wordBelgesiIndir(belge.innerHTML, `veri-tamamlama-takip-${bugun()}.doc`, "Veri Tamamlama Takip Listesi");
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -4161,6 +4302,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
         yonrapor: [{ id: "yonetim", ad: "Yönetim raporu", fn: raporAnalizi }],
+        tamamla: [{ id: "ozet", ad: "Eksik bilgiler", fn: tamamlamaOzet }, { id: "kisi", ad: "Kişi bazında", fn: tamamlamaKisi },
+            { id: "gorusmeci", ad: "Görüşmeci takip listesi", fn: tamamlamaGorusmeci }],
         org: [{ id: "yapi", ad: "1. Yapı (bölüm → departman)", fn: orgYapi }, { id: "kontrol", ad: "2. Kayıt kontrolü", fn: orgKontrol }],
         kosul: [{ id: "ozet", ad: "Bölüm kartı", fn: kosulOzet }, { id: "risk", ad: "Risk matrisi", fn: kosulRiskMatrisi }, { id: "ortam", ad: "Ortam koşulları", fn: kosulOrtam },
             { id: "sure", ad: "Çalışma süresi ve fiziksel yük", fn: kosulSure }, { id: "iyilestirme", ad: "İyileştirme listesi", fn: kosulIyilestirme }],
@@ -4724,6 +4867,9 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             if (satirlar.length && confirm(`${satirlar.length} kişinin bölüm / departman cevabı tablodaki değerlerle düzeltilsin mi? (Kişi detayından geri alınabilir.)`)) birimDuzeltmeleriniUygula(satirlar);
             return;
         }
+        const esik = e.target.closest("[data-tamamlama-esik]");
+        if (esik) { durum.tamamlamaEsik = Number(esik.dataset.tamamlamaEsik); ciz(); return; }
+        if (e.target.closest("[data-takip-word]")) { takipWordIndir(); return; }
         if (e.target.closest("[data-rapor-word]")) { raporWordIndir(); return; }
         if (e.target.closest("[data-rapor-yazdir]")) { raporYazdir(); return; }
         if (e.target.closest("[data-iklim-anonim]")) { durum.iklimAnonim = !durum.iklimAnonim; ciz(); return; }

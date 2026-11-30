@@ -87,6 +87,7 @@
                     <button class="admin-sekme" type="button" role="tab" data-sekme="kosul" aria-selected="false">Çalışma Koşulları</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="iklim" aria-selected="false">Çalışma İklimi</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="kalite" aria-selected="false">Veri Kalitesi</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="tamamla" aria-selected="false">Veri Tamamlama</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="sozluk" aria-selected="false">Ad Eşleme</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="org" aria-selected="false">Organizasyon</button>
                 </div>
@@ -254,6 +255,14 @@
                     <div class="admin-soru-icerik" data-analiz-icerik="org"></div>
                 </section>
 
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="tamamla">
+                    <div class="panel-header admin-soru-baslik">
+                        <div class="admin-cipler" data-alt-cipler="tamamla"></div>
+                        <button class="button secondary small" type="button" data-analiz-csv="tamamla">CSV indir</button>
+                    </div>
+                    <div class="admin-soru-icerik" data-analiz-icerik="tamamla"></div>
+                </section>
+
                 <section class="panel hidden" role="tabpanel" data-sekme-panel="kalite">
                     <div class="panel-header">
                         <h2>Veri kalitesi</h2>
@@ -315,6 +324,6 @@
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
     <script src="js/print.js?v=11"></script>
-    <script src="js/admin.js?v=45"></script>
+    <script src="js/admin.js?v=47"></script>
 </body>
 </html>

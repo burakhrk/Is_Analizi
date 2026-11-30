@@ -63,6 +63,12 @@ Kişiler tablosunda ismin yanındaki ✎ formu doğrudan düzenleme modunda aça
 ve kayıt durumu (taslak / tamamlandı) hücrede değiştirilebilir; satırlar seçilip bir
 alana toplu değer verilebilir. Değişiklikler "Kaydet" ile aynı düzeltme sistemine
 yazılır ve geri alınabilir.
+**Veri Tamamlama** sekmesi analizleri zayıflatan eksik ya da okunamayan cevapları
+(ünvan, bölüm / departman tutarlılığı, haftalık gün, görevlerin süre ve sıklığı,
+işe alım bilgileri, riskler, vekâlet, performans, memnuniyet…) öncelik, etkilediği
+analiz ve görüşmeciye sorulacak soruyla listeler; görüşmeci bazında takip listesi
+Word olarak indirilir. Panelde yapılan her düzeltme analizlere ve yönetim raporuna
+hemen yansır.
 **Organizasyon** sekmesinde her birimin departman (ana birim, ör. Üretim) mı bölüm
 (alt birim, ör. Donuk) mı olduğu ve bölümlerin bağlı olduğu departman tanımlanır;
 panel cevaplardan bir öneri çıkarır, tanım Ad Eşleme sözlüğüyle saklanır. "Kayıt
