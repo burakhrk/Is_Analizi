@@ -802,3 +802,62 @@ button.admin-dugum:focus-visible {
 .admin-sozluk-islem {
     white-space: nowrap;
 }
+
+/* İş yükü */
+.admin-esas {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.admin-esas .input {
+    width: auto;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+
+.admin-tablo td.admin-doluluk-hucre {
+    min-width: 170px;
+    vertical-align: middle;
+}
+
+.admin-doluluk-sar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.admin-doluluk {
+    position: relative;
+    flex: 1;
+    height: 10px;
+    border-radius: 4px;
+    background: #eef1f6;
+}
+
+.admin-doluluk-bar {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: #93b4f8;
+}
+
+.admin-doluluk-bar.asiri {
+    background: var(--primary);
+}
+
+.admin-doluluk-cizgi {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--text);
+    opacity: 0.55;
+}
+
+.admin-doluluk-sar .admin-sayi {
+    min-width: 44px;
+    text-align: right;
+}

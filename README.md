@@ -61,6 +61,13 @@ JSON dosyası değişmez; aynı dosya tekrar yüklenirse düzeltmenin üstüne y
 yazımları tek standart ada bağlanır (benzer yazımlar öneri olarak gelir); filtreler,
 karşılaştırma ve analizler standart adı kullanır. Sözlük tarayıcıda saklanır, JSON
 olarak indirilip başka bilgisayara yüklenebilir; cevaplar ve Word çıktısı değişmez.
+**İş Yükü** sekmesi kişinin aylık görev süresini 180 saatlik kapasiteyle (haftalık
+45 saat × 4) karşılaştırır. Panel, Word'ün okuyamadığı süreleri ("2 saat", "30-45")
+okur, adet sütunundaki sıklığı kullanır ve tek başına günlük mesaiyi aşan görevde
+süreyi toplam sayar; her düzeltme not olarak listelenir. Diğer analizler varsayılan
+olarak "kapasiteye ölçekli" süreyi kullanır (kişinin görev payları 180 saate
+ölçeklenir); filtre alanındaki "Süre esası" ile düzeltilmiş beyana geçilebilir.
+Word'deki yüzde hesabı değişmez.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda
