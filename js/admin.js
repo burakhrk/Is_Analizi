@@ -211,6 +211,7 @@
     let sozluk = sozlukOku();
 
     function sozlukYaz() {
+        egitimOnbellek = new WeakMap();
         try {
             localStorage.setItem(SOZLUK_ANAHTARI, JSON.stringify(sozluk));
         } catch (e) {
@@ -2322,7 +2323,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         });
     }
 
-    const egitimOnbellek = new WeakMap();
+    // Bölüm / ünvan adına bağlı olduğundan Ad Eşleme sözlüğü değişince sıfırlanır (sozlukYaz)
+    let egitimOnbellek = new WeakMap();
     function egitimIhtiyaclari(k) {
         if (egitimOnbellek.has(k)) return egitimOnbellek.get(k);
         const c = k.cevaplar;

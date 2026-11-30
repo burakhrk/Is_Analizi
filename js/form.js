@@ -1885,9 +1885,18 @@ function otomatikKaydetZamanla() {
     otomatikZamanlayici = setTimeout(otomatikKaydet, OTOMATIK_KAYIT_GECIKME);
 }
 
+// Yeni formda hiçbir cevap yoksa otomatik kayıt yazılmaz: "Yeni Görüşme" açılıp
+// boş bırakılınca listeye boş taslak eklenmesin (mevcut kayıtlar her zaman kaydedilir).
+function formdaCevapVarMi() {
+    const { cevaplar } = formVerisiniAl("taslak");
+    return Object.values(varsayilanlariUygula(cevaplar || {}))
+        .some((v) => (Array.isArray(v) ? v.length > 0 : String(v ?? "").trim() !== ""));
+}
+
 function otomatikKaydet() {
     clearTimeout(otomatikZamanlayici);
     try {
+        if (!kayitId && !formdaCevapVarMi()) return;
         kaydiYazVeYansit("Taslak otomatik kaydedildi");
         kayitDurumuEl?.classList.remove("hata");
     } catch (error) {

@@ -81,15 +81,15 @@
 
 .admin-sekmeler {
     display: flex;
-    gap: 4px;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    gap: 0 2px;
     margin-bottom: 12px;
     border-bottom: 1px solid var(--line);
 }
 
 .admin-sekme {
     flex: 0 0 auto;
-    padding: 10px 16px;
+    padding: 8px 12px;
     border: none;
     border-bottom: 2px solid transparent;
     background: none;
