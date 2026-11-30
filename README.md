@@ -70,7 +70,9 @@ olarak "kapasiteye ölçekli" süreyi kullanır (kişinin görev payları 180 sa
 Word'deki yüzde hesabı değişmez.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
-sayfada) aktarılır. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda
+sayfada) aktarılır. **Toplu JSON indir** paneldeki tüm kişileri (filtreler
+uygulanmadan) tek dosyaya yedekler; dosya görüşme paneline de yüklenebilir, analiz
+paneline geri yüklenince panel düzeltmeleri de geri gelir. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda
 (`is_analizi_analiz`) tutulur; görüşme kayıtlarına yazılmaz.
 
 ## Çalıştırma

@@ -128,6 +128,9 @@
         Object.entries(eski).forEach(([a, b]) => { if (ham[a] && bosMu(c[b])) c[b] = ham[a]; });
         const formTarihi = ham.form_tarihi || ham.tarih || "";
         const id = typeof ham.id === "string" && ham.id ? ham.id : `dosya:${c.personel_ismi || ""}|${formTarihi}|${dosya}`;
+        // Panel yedeğinden gelen düzeltme geçmişi (görüşme paneli bu alanları yok sayar)
+        const panel = ham.panel && typeof ham.panel === "object" ? ham.panel : {};
+        const duzeltmeVar = Array.isArray(panel.duzeltmeler) && panel.duzeltmeler.length && panel.orijinal && typeof panel.orijinal === "object";
         return {
             id,
             form_tarihi: formTarihi,
@@ -136,7 +139,12 @@
             ...(ham.olusturulmaTarihi ? { olusturulmaTarihi: ham.olusturulmaTarihi } : {}),
             ...(ham.sonBolum ? { sonBolum: ham.sonBolum } : {}),
             cevaplar: c,
-            kaynak: dosya
+            kaynak: typeof panel.kaynak === "string" && panel.kaynak ? panel.kaynak : dosya,
+            ...(duzeltmeVar ? {
+                orijinal: varsayilanlariUygula(panel.orijinal),
+                ...(typeof panel.orijinalTarih === "string" ? { orijinalTarih: panel.orijinalTarih } : {}),
+                duzeltmeler: panel.duzeltmeler
+            } : {})
         };
     }
 
@@ -260,7 +268,7 @@
                 // Aynı kayıt tekrar gelirse en güncel hali kalır
                 if (mevcut && (mevcut.guncellenmeTarihi || "") > k.guncellenmeTarihi) { atlanan++; continue; }
                 if (mevcut) guncellenen++; else eklenen++;
-                if (mevcut?.duzeltmeler?.length) ezilen.push(mevcut.ad);
+                if (mevcut?.duzeltmeler?.length && !k.duzeltmeler?.length) ezilen.push(mevcut.ad);
                 harita.set(k.id, turet(k));
                 yazilacak.push(k);
             }
@@ -296,6 +304,7 @@
         $("bosDurum").classList.toggle("hidden", varMi);
         $("panelIcerik").classList.toggle("hidden", !varMi);
         $("temizleBtn").disabled = !varMi;
+        $("yedekBtn").disabled = !varMi;
         $("duzeltilenBtn").classList.toggle("hidden", !kayitlar.some((k) => k.duzeltmeler?.length));
         if (!varMi) return;
         grupHaritasiniKur();
@@ -2280,6 +2289,19 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // Toplu yedek: görüşme panelinin biçimi + "panel" alanında düzeltme geçmişi ve kaynak dosya adı.
+    // Görüşme paneli "panel" alanını yok sayar; analiz paneline geri yüklenince düzeltmeler geri gelir.
+    function yedekKaydi(k) {
+        return {
+            ...disaAktarim(k),
+            id: k.id,
+            panel: {
+                kaynak: k.kaynak,
+                ...(k.duzeltmeler?.length ? { orijinal: k.orijinal, orijinalTarih: k.orijinalTarih || "", duzeltmeler: k.duzeltmeler } : {})
+            }
+        };
+    }
+
     const dosyaAdiParcasi = (m) => siklikNormal(m).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "kayit";
 
     function jsonIndir(ad, veri) {
@@ -2535,6 +2557,13 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     $("detayJsonBtn").addEventListener("click", () => {
         const k = kayitlar.find((x) => x.id === durum.detayId);
         if (k) jsonIndir(`${dosyaAdiParcasi(k.ad)}-${k.duzeltmeler?.length ? "duzeltilmis-" : ""}${bugun()}.json`, disaAktarim(k));
+    });
+    $("yedekBtn").addEventListener("click", () => {
+        if (!kayitlar.length) return;
+        const liste = [...kayitlar].sort((a, b) => karsilastir(a.ad, b.ad)).map(yedekKaydi);
+        jsonIndir(`analiz-paneli-yedek-${liste.length}-kisi-${bugun()}.json`, liste);
+        const duzeltilen = kayitlar.filter((k) => k.duzeltmeler?.length).length;
+        mesajGoster(`${liste.length} kişi tek JSON dosyasına indirildi${duzeltilen ? ` (${duzeltilen} kişinin panel düzeltmeleri dahil)` : ""}. Filtreler uygulanmadı; dosya analiz paneline ya da görüşme paneline yüklenebilir.`);
     });
     $("duzeltilenBtn").addEventListener("click", () => {
         const liste = kayitlar.filter((k) => k.duzeltmeler?.length);
