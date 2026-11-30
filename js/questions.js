@@ -8,12 +8,12 @@ const IS_ANALIZI_SORULARI = [
         sorular: [
             { id: "personel_ismi", etiket: "Personel İsmi", tip: "text", zorunlu: true },
             { id: "unvan_pozisyon", etiket: "Ünvanı / Pozisyonu", tip: "text", zorunlu: true },
-            { id: "bolum", etiket: "Bölüm", tip: "text" },
-            { id: "departman", etiket: "Departman", tip: "text" },
+            { id: "bolum", etiket: "Bölüm", tip: "text", oneriListesi: "bolum", yerTutucu: "Alt birim, ör. Donuk", ipucu: "Departmanın içindeki alt birim (ör. Donuk, Fileto, Kalite Kontrol). Alt birim yoksa departman adını yazın." },
+            { id: "departman", etiket: "Departman", tip: "text", oneriListesi: "departman", yerTutucu: "Ana birim, ör. Üretim", ipucu: "Organizasyon şemasındaki ana birim (ör. Üretim, Kalite, İnsan Kaynakları); 'Departman' kelimesini eklemeyin." },
             { id: "ust_amir_ismi", etiket: "Üst Amirinin İsmi", tip: "text" },
             { id: "ust_amir_pozisyonu", etiket: "Üst Amirinin Pozisyonu", tip: "text" },
-            { id: "ust_amir_bolum", etiket: "Üst Amirin Bölümü", tip: "text" },
-            { id: "ust_amir_departman", etiket: "Üst Amirin Departmanı", tip: "text" },
+            { id: "ust_amir_bolum", etiket: "Üst Amirin Bölümü", tip: "text", oneriListesi: "bolum", yerTutucu: "Alt birim, ör. Donuk" },
+            { id: "ust_amir_departman", etiket: "Üst Amirin Departmanı", tip: "text", oneriListesi: "departman", yerTutucu: "Ana birim, ör. Üretim" },
             {
                 id: "diger_iletisim", etiket: "Bağlı olduğunuz amir dışında raporlama yaptığınız / iş talimatı aldığınız kişiler", tip: "tablo",
                 minSatir: 3,

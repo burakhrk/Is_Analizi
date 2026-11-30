@@ -134,8 +134,36 @@ function guncelleGorevToggleSayisi(govde, anaIdx) {
     toggle.textContent = n > 0 ? `🔗${n}` : "🔗";
 }
 
+// Bölüm / departman alanları: önceki görüşmelerde yazılan değerlerden öneri listesi
+// (aynı yazımın büyük/küçük harf farkları tek öneri olur, en sık yazım gösterilir).
+function oneriListesiId(tur) {
+    const id = `oneri-${tur}`;
+    if (document.getElementById(id)) return id;
+    const alanlar = tur === "bolum" ? ["bolum", "ust_amir_bolum"] : ["departman", "ust_amir_departman"];
+    const sayac = new Map();
+    tumKayitlariGetir().forEach((k) => alanlar.forEach((a) => {
+        const deger = String(k.cevaplar?.[a] ?? "").replace(/\s+/g, " ").trim();
+        if (!deger || !/[\p{L}]/u.test(deger)) return;
+        const anahtar = deger.toLocaleLowerCase("tr-TR");
+        const m = sayac.get(anahtar) || new Map();
+        m.set(deger, (m.get(deger) || 0) + 1);
+        sayac.set(anahtar, m);
+    }));
+    const liste = document.createElement("datalist");
+    liste.id = id;
+    liste.innerHTML = [...sayac.values()].map((m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0][0])
+        .sort((a, b) => a.localeCompare(b, "tr")).map((d) => `<option value="${metniKoru(d)}"></option>`).join("");
+    document.body.appendChild(liste);
+    return id;
+}
+
 function soruAlaniOlustur(soru, cevap) {
     const name = `cevap_${soru.id}`;
+
+    if (soru.oneriListesi) {
+        return `<input class="input" name="${name}" list="${oneriListesiId(soru.oneriListesi)}" autocomplete="off"
+            placeholder="${metniKoru(soru.yerTutucu || "")}" value="${metniKoru(cevap)}">${soru.ipucu ? `<p class="kosul-notu alan-ipucu">${metniKoru(soru.ipucu)}</p>` : ""}`;
+    }
 
     if (soru.tip === "textarea") {
         return `<textarea class="input textarea" name="${name}" rows="4" ${soru.zorunlu ? "required" : ""}>${metniKoru(cevap)}</textarea>`;

@@ -1410,3 +1410,7 @@ fieldset[data-alt-alan].kapali [data-kontrol-ekle-sar] {
     color: var(--muted);
     font-weight: 500;
 }
+
+.alan-ipucu {
+    font-weight: 400;
+}
