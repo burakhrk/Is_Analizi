@@ -69,6 +69,14 @@ süreyi toplam sayar; her düzeltme not olarak listelenir. Diğer analizler vars
 olarak "kapasiteye ölçekli" süreyi kullanır (kişinin görev payları 180 saate
 ölçeklenir); filtre alanındaki "Süre esası" ile düzeltilmiş beyana geçilebilir.
 Word'deki yüzde hesabı değişmez.
+**Görev Tanımı > İşe alım kriterleri** eğitim düzeyi ve alanı, deneyim süresi ve
+sektörü, sertifika ve yetkinlik cevaplarını standart kalemlere çevirir (yetkinlik
+sözlüğü: "etkili iletişim", "güçlü iletişim" → İletişim) ve ünvan ya da kademe
+(ünvandan çıkarılan: Personel, Formen, Mühendis, Sorumlu/Uzman, Şef, Amir…)
+bazında kaç görüşmenin hangi kriteri istediğini gösterir: yarısı ve üstü
+"Zorunlu (öneri)" / "Temel", daha azı "Tercih"; veri eksikleri ve görüş ayrılıkları
+işaretlenir. Görev tanımı belgesi bu kriterleri ve çalışma koşullarını içerir;
+kademe bazında da üretilir ve tüm ünvanlar / kademeler tek Word dosyasına indirilebilir.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. **Toplu JSON indir** paneldeki tüm kişileri (filtreler

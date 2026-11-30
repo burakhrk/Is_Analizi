@@ -1748,9 +1748,18 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // ---- 13) görev tanımı taslağı ----
     function tanimSecenekleri(liste) {
         const unvanlar = new Map();
-        liste.forEach((k) => { const u = grupDegeri(k, "unvan_pozisyon") || "(ünvan yok)"; if (!unvanlar.has(u)) unvanlar.set(u, []); unvanlar.get(u).push(k); });
+        const kademeler = new Map();
+        liste.forEach((k) => {
+            const u = grupDegeri(k, "unvan_pozisyon") || "(ünvan yok)";
+            if (!unvanlar.has(u)) unvanlar.set(u, []);
+            unvanlar.get(u).push(k);
+            const d = kademe(k);
+            if (!kademeler.has(d)) kademeler.set(d, []);
+            kademeler.get(d).push(k);
+        });
         return [
             ...[...unvanlar.entries()].sort((a, b) => karsilastir(a[0], b[0])).map(([u, ks]) => ({ id: `u:${u}`, ad: `Ünvan: ${u} (${ks.length} kişi)`, kisiler: ks, baslik: u })),
+            ...KADEME_SIRASI.filter((d) => kademeler.has(d)).map((d) => ({ id: `d:${d}`, ad: `Kademe: ${d} (${kademeler.get(d).length} kişi)`, kisiler: kademeler.get(d), baslik: `${d} (kademe)` })),
             ...siraliKisiler(liste).map((k) => ({ id: `k:${k.id}`, ad: `Kişi: ${k.ad}`, kisiler: [k], baslik: alanDegeri(k, "unvan_pozisyon") || k.ad }))
         ];
     }
@@ -1781,10 +1790,21 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             ["Trafik kazası", ks.filter((k) => isaretli(k.cevaplar.risk_trafik_var)).map((k) => k.cevaplar.risk_trafik_siddet)]]
             .map(([ad, d]) => [ad, enSik(d.filter((x) => RISK_SEVIYE.includes(x)))[0]]).filter(([, s]) => s);
         const bagli = enSik(ks.flatMap((k) => (k.cevaplar.personel_unvanlar || []).map((r) => [r.unvan, r.sayi].map((x) => String(x ?? "").trim()).filter(Boolean).join(": "))));
+        // İşe alım kriterleri: yapılandırılmış profil (yetkinliklerde temel olanların hepsi, tercihlerden en sık 4'ü)
+        const profil = iseAlimProfili(ks);
+        let tercihYetkinlik = 0;
+        const kriterler = profil.satirlar.filter((s) => {
+            if (["Eğitim", "Deneyim", "Belge", "Uyum"].includes(s.grup)) return s.durum !== "Veri yok" || s.kriter === "Asgari eğitim düzeyi";
+            if (s.kriter === "Yetkinlik") return s.durum === "Temel" || (tercihYetkinlik++ < 4 && !tek);
+            return s.kriter === "Sistem / program" && s.durum !== "Tercih";
+        });
+        const kosul = (kriter) => profil.satirlar.filter((s) => s.grup === "Çalışma koşulları" && s.kriter === kriter);
+        const destek = (s) => (tek ? "" : ` <span class="admin-not">(${s.destek}/${profil.n})</span>`);
         return `<article class="admin-tanim" id="tanimBelge">
             <h2>Görev Tanımı: ${esc(secim.baslik)}</h2>
             <p class="admin-not">${tek ? `${esc(ks[0].ad)} ile yapılan görüşmeden` : `${ks.length} kişinin görüşmesinden birleştirildi (${esc(ks.map((k) => k.ad).join(", "))})`} · taslaktır, gözden geçirilmelidir</p>
             <table class="admin-tanim-kunye"><tbody>
+                <tr><th>Kademe</th><td>${esc(enSik(ks.map(kademe))[0] || "-")}</td></tr>
                 <tr><th>Departman / Bölüm</th><td>${esc([...new Set([enSik(ks.map((k) => grupDegeri(k, "departman")))[0], enSik(ks.map((k) => grupDegeri(k, "bolum")))[0]].filter(Boolean))].join(" / ") || "-")}</td></tr>
                 <tr><th>Bağlı olduğu pozisyon</th><td>${esc(metinler("ust_amir_pozisyonu")[0] || "-")}</td></tr>
                 <tr><th>Ayrıca raporladığı</th><td>${esc(enSik(ks.flatMap((k) => (k.cevaplar.diger_iletisim || []).map((r) => r.pozisyon))).join(", ") || "-")}</td></tr>
@@ -1797,12 +1817,18 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             <h3>3. Yetkiler</h3>
             ${yetkiler.length ? `<ul>${yetkiler.map(({ s, n }) => `<li>${esc(s.etiket)}${tek ? "" : ` <span class="admin-not">(${n}/${ks.length})</span>`}</li>`).join("")}</ul>` : ""}
             ${paragraf(metinler("mevcut_yetkiler"))}
-            <h3>4. Aranan nitelikler</h3>
-            <p><strong>Eğitim:</strong> ${esc(metinler("egitim").join(" · ") || "-")}</p>
-            <p><strong>Lisans / sertifika:</strong> ${esc(sertifikalar.join(", ") || "-")}</p>
-            <p><strong>Bilgi, beceri, yetkinlik:</strong> ${esc(metinler("diger_bilgi_beceri").join(" · ") || "-")}</p>
-            <p><strong>Deneyim:</strong> ${esc(metinler("yeni_deneyim").join(" · ") || "-")}</p>
-            <p><strong>İş başı eğitimi:</strong> ${esc(metinler("yetkinlik_suresi").join(" · ") || "-")}</p>
+            <h3>4. Aranan nitelikler (işe alım kriterleri)</h3>
+            <p class="admin-not">Görüşmelerden çıkarılmış öneridir; kesin kriter birim yöneticisinin onayıyla belirlenmelidir.
+                ${profil.eksik.length ? `Veri eksik: ${esc(profil.eksik.join(", "))}.` : ""} ${profil.celiski.length ? `Görüşler farklı: ${esc(profil.celiski.join(", "))}.` : ""}</p>
+            <table class="admin-tanim-tablo"><thead><tr><th>Kriter</th><th>Öneri</th><th>Durum</th>${tek ? "" : "<th>Destek</th>"}</tr></thead><tbody>
+                ${kriterler.map((s) => `<tr><td>${esc(s.kriter === "Yetkinlik" ? s.grup : s.kriter)}</td><td>${esc(s.oneri)}</td><td>${esc(tek && s.durum === "Zorunlu (öneri)" ? "Belirtildi" : s.durum)}</td>${tek ? "" : `<td class="admin-sayi">${s.destek}/${profil.n}</td>`}</tr>`).join("")}
+            </tbody></table>
+            <p class="admin-not"><strong>Görüşmedeki ifadeler.</strong>
+                Eğitim: ${esc(metinler("egitim").join(" · ") || "-")} —
+                Belgeler: ${esc(sertifikalar.join(", ") || "-")} —
+                Deneyim: ${esc(metinler("yeni_deneyim").join(" · ") || "-")} —
+                Beceriler: ${esc(metinler("diger_bilgi_beceri").join(" · ") || "-")} —
+                İş başı: ${esc(metinler("yetkinlik_suresi").join(" · ") || "-")}</p>
             <h3>5. Kullanılan sistem ve araçlar</h3>
             <p>${esc([...sistemler, ...araclar].join(", ") || "-")}</p>
             <h3>6. İletişim</h3>
@@ -1812,6 +1838,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             <p><strong>Çalışma yeri:</strong> masa başı %${ort("yuzde_masa") ?? "-"}, bölümler arası %${ort("yuzde_bolumler") ?? "-"}, ofis dışı %${ort("yuzde_mobil") ?? "-"}</p>
             <p><strong>Çaba:</strong> zihinsel %${ort("caba_zihinsel_yuzde") ?? "-"}, fiziksel %${ort("caba_fiziksel_yuzde") ?? "-"}</p>
             <p><strong>Riskler:</strong> ${esc(riskler.map(([a, s]) => `${a} (${s})`).join(", ") || "-")}</p>
+            <p><strong>Ortam koşulları:</strong> ${kosul("Ortam koşulu").map((s) => `${esc(s.oneri)}${destek(s)}`).join(", ")
+                || esc("-")}${kosul("Uzun süre ayakta çalışma").length ? `; uzun süre ayakta çalışma${destek(kosul("Uzun süre ayakta çalışma")[0])}` : ""}</p>
+            <p><strong>Çalışma düzeni:</strong> ${[...kosul("Haftalık çalışma").map((s) => `haftada ${esc(s.oneri)}`), ...kosul("Fazla mesai").map((s) => `fazla mesai olabilir${destek(s)}`),
+                ...kosul("Nöbet").map((s) => `nöbet olabilir${destek(s)}`)].join("; ") || "-"}</p>
         </article>`;
     }
 
@@ -1824,6 +1854,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                     <select class="input" data-tanim-sec aria-label="Görev tanımı için kişi ya da ünvan seçin">${secenekler.map((s) => `<option value="${esc(s.id)}" ${s.id === secim.id ? "selected" : ""}>${esc(s.ad)}</option>`).join("")}</select>
                     <button type="button" class="button secondary small" data-tanim-word>Word indir</button>
                     <button type="button" class="button ghost small" data-tanim-yazdir>Yazdır / PDF</button>
+                    <button type="button" class="button ghost small" data-tanim-toplu="u" title="Filtrelenen kişilerin tüm ünvanları tek Word dosyasında, her biri ayrı sayfada">Tüm ünvanlar (Word)</button>
+                    <button type="button" class="button ghost small" data-tanim-toplu="d" title="Her kademe için birleştirilmiş görev tanımı, tek Word dosyasında">Tüm kademeler (Word)</button>
                 </div>
                 ${gorevTanimiHtml(secim)}`,
             csv: null
@@ -1835,12 +1867,30 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         return `gorev-tanimi-${siklikNormal(ad).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "taslak"}`;
     }
 
+    const TANIM_WORD_STIL = "body{font-family:Calibri,Arial,sans-serif;font-size:11pt}h1{font-size:18pt}h2{font-size:16pt}h3{font-size:12pt;margin-top:14pt;color:#1d4ed8}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4pt;vertical-align:top;text-align:left}.admin-not{color:#666;font-size:9pt}";
+
+    function wordBelgesiIndir(govde, dosyaAdi, baslik) {
+        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(baslik)}</title><style>${TANIM_WORD_STIL}</style></head><body>${govde}</body></html>`;
+        saveAs(new Blob(["\ufeff", html], { type: "application/msword" }), dosyaAdi);
+    }
+
     function tanimWordIndir() {
         const belge = document.getElementById("tanimBelge");
         if (!belge) return;
-        const stil = "body{font-family:Calibri,Arial,sans-serif;font-size:11pt}h2{font-size:16pt}h3{font-size:12pt;margin-top:14pt;color:#1d4ed8}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4pt;vertical-align:top;text-align:left}.admin-not{color:#666;font-size:9pt}";
-        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Görev Tanımı</title><style>${stil}</style></head><body>${belge.innerHTML}</body></html>`;
-        saveAs(new Blob(["﻿", html], { type: "application/msword" }), `${tanimDosyaAdi()}.doc`);
+        wordBelgesiIndir(belge.innerHTML, `${tanimDosyaAdi()}.doc`, "Görev Tanımı");
+    }
+
+    // Tüm ünvanlar ya da kademeler: içindekiler + her tanım ayrı sayfada
+    function tanimTopluWordIndir(tur) {
+        const secenekler = tanimSecenekleri(filtreliKayitlar()).filter((s) => s.id.startsWith(`${tur}:`));
+        if (!secenekler.length) return;
+        const sayfaSonu = `<br clear="all" style="page-break-before:always">`;
+        const kapak = `<h1>Görev Tanımları (${tur === "u" ? "ünvan" : "kademe"} bazında)</h1>
+            <p class="admin-not">${bugun()} · ${secenekler.length} ${tur === "u" ? "ünvan" : "kademe"} · görüşmelerden üretilmiş taslaktır, birim yöneticileriyle gözden geçirilmelidir.</p>
+            <ol>${secenekler.map((s) => `<li>${esc(s.baslik)} (${s.kisiler.length} görüşme)</li>`).join("")}</ol>`;
+        const govde = [kapak, ...secenekler.map((s) => gorevTanimiHtml(s).replace(' id="tanimBelge"', ""))].join(sayfaSonu);
+        wordBelgesiIndir(govde, `gorev-tanimlari-${tur === "u" ? "unvan" : "kademe"}-${secenekler.length}-${bugun()}.doc`, "Görev Tanımları");
+        mesajGoster(`${secenekler.length} ${tur === "u" ? "ünvanın" : "kademenin"} görev tanımı tek Word dosyasına indirildi (filtreler uygulandı).`);
     }
 
     function tanimYazdir() {
@@ -2794,6 +2844,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return;
         }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
+        const toplu = e.target.closest("[data-tanim-toplu]");
+        if (toplu) { tanimTopluWordIndir(toplu.dataset.tanimToplu); return; }
         if (e.target.closest("[data-tanim-yazdir]")) { tanimYazdir(); return; }
         const satir = e.target.closest("tr[data-kisi]");
         if (satir && !e.target.closest("button")) detayAc(satir.dataset.kisi);
