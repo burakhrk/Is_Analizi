@@ -52,7 +52,12 @@ ve kontrol boşluğu, yetki uyumu), Verimlilik (otomasyon potansiyeli, görev
 profili, sistem matrisi), Görev Tanımı (kişi ya da ünvan bazında taslak; Word
 .doc ve yazdır, ayrıca yetkinlik ve eğitim ihtiyacı) ve Veri Kalitesi (boş
 sorular, hesaplanamayan görevler, eksik bilgiler). Görev sınıflandırması ve
-otomasyon adayları görev metnindeki anahtar kelimelere dayanır. Her görünüm
+otomasyon adayları görev metnindeki anahtar kelimelere dayanır. Kişi detayındaki
+**Düzenle** ile hatalı cevaplar panelde düzeltilir: özgün cevaplar saklanır, her
+değişiklik (tablolarda satır bazında) listelenir ve tümü geri alınabilir;
+düzeltilmiş kayıt görüşme paneline yüklenebilen JSON olarak indirilir. Özgün
+JSON dosyası değişmez; aynı dosya tekrar yüklenirse düzeltmenin üstüne yazılmaz.
+Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda
 (`is_analizi_analiz`) tutulur; görüşme kayıtlarına yazılmaz.

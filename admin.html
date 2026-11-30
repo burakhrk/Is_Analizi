@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2563eb">
     <title>Analiz Paneli</title>
     <link rel="stylesheet" href="css/style.css?v=16">
-    <link rel="stylesheet" href="css/admin.css?v=4">
+    <link rel="stylesheet" href="css/admin.css?v=7">
 </head>
 <body>
     <div class="app-shell">
@@ -25,6 +25,7 @@
                     Klasör Ekle
                     <input id="klasorInput" type="file" webkitdirectory multiple>
                 </label>
+                <button id="duzeltilenBtn" class="button secondary small hidden" type="button" title="Panelde düzeltilen tüm kayıtlar tek JSON dosyasında; görüşme paneline yüklenebilir">Düzeltilenleri indir</button>
                 <button id="temizleBtn" class="button danger small" type="button" disabled>Tümünü Kaldır</button>
             </div>
         </header>
@@ -175,6 +176,10 @@
                     <p id="detayAlt" class="admin-not"></p>
                 </div>
                 <div class="admin-modal-islem">
+                    <button id="detayDuzenleBtn" class="button secondary small" type="button" title="Hatalı cevapları panelde düzeltin; özgün dosya değişmez">Düzenle</button>
+                    <button id="detayKaydetBtn" class="button primary small hidden" type="button">Kaydet</button>
+                    <button id="detayVazgecBtn" class="button ghost small hidden" type="button">Vazgeç</button>
+                    <button id="detayJsonBtn" class="button secondary small" type="button" title="Görüşme paneline yüklenebilir JSON">JSON indir</button>
                     <button id="detayWordBtn" class="button secondary small" type="button">Word indir</button>
                     <button id="detayKaldirBtn" class="button danger small" type="button">Panelden kaldır</button>
                     <button id="detayKapatBtn" class="button ghost small" type="button" aria-label="Kapat">✕</button>
@@ -192,6 +197,6 @@
     <script src="js/questions.js?v=12"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
-    <script src="js/admin.js?v=7"></script>
+    <script src="js/admin.js?v=10"></script>
 </body>
 </html>

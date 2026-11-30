@@ -44,7 +44,8 @@
         kaliteTur: null,
         altSekme: {},
         analizCsv: {},
-        tanimSecim: null
+        tanimSecim: null,
+        duzenle: false
     };
 
     const $ = (id) => document.getElementById(id);
@@ -129,6 +130,8 @@
             form_tarihi: formTarihi,
             durum: ham.durum === "tamamlandi" ? "tamamlandi" : "taslak",
             guncellenmeTarihi: ham.guncellenmeTarihi || "",
+            ...(ham.olusturulmaTarihi ? { olusturulmaTarihi: ham.olusturulmaTarihi } : {}),
+            ...(ham.sonBolum ? { sonBolum: ham.sonBolum } : {}),
             cevaplar: c,
             kaynak: dosya
         };
@@ -204,6 +207,7 @@
         const harita = new Map(kayitlar.map((k) => [k.id, k]));
         const yazilacak = [];
         const hatali = [];
+        const ezilen = [];
         let eklenen = 0, guncellenen = 0, atlanan = 0;
         for (const f of jsonlar) {
             let veri;
@@ -222,6 +226,7 @@
                 // Aynı kayıt tekrar gelirse en güncel hali kalır
                 if (mevcut && (mevcut.guncellenmeTarihi || "") > k.guncellenmeTarihi) { atlanan++; continue; }
                 if (mevcut) guncellenen++; else eklenen++;
+                if (mevcut?.duzeltmeler?.length) ezilen.push(mevcut.ad);
                 harita.set(k.id, turet(k));
                 yazilacak.push(k);
             }
@@ -237,9 +242,10 @@
         }
         const parcalar = [`${jsonlar.length} dosya okundu: ${eklenen} yeni kişi, ${guncellenen} güncellendi`];
         if (atlanan) parcalar.push(`${atlanan} eski sürüm atlandı`);
+        if (ezilen.length) parcalar.push(`daha yeni dosya geldiği için panel düzeltmeleri kaldırıldı: ${ezilen.join(", ")}`);
         if (hatali.length) parcalar.push(`okunamayan: ${hatali.join(", ")}`);
         if (!dbKullanilabilir) parcalar.push("tarayıcı deposu kullanılamadı, veriler sayfa kapanınca silinir");
-        mesajGoster(parcalar.join(" · "), hatali.length > 0 || !dbKullanilabilir);
+        mesajGoster(parcalar.join(" · "), hatali.length > 0 || ezilen.length > 0 || !dbKullanilabilir);
         ciz();
     }
 
@@ -256,6 +262,7 @@
         $("bosDurum").classList.toggle("hidden", varMi);
         $("panelIcerik").classList.toggle("hidden", !varMi);
         $("temizleBtn").disabled = !varMi;
+        $("duzeltilenBtn").classList.toggle("hidden", !kayitlar.some((k) => k.duzeltmeler?.length));
         if (!varMi) return;
         grupHaritasiniKur();
         filtreleriCiz();
@@ -345,7 +352,7 @@
                     if (s.id === "durum") return `<td><span class="status ${k.durum === "tamamlandi" ? "done" : "draft"}">${esc(v)}</span></td>`;
                     if (s.id === "form_tarihi") return `<td>${esc(tarihFormatlaTR(v))}</td>`;
                     if (s.id === "doluluk") return `<td class="admin-sayi">%${v}</td>`;
-                    if (s.id === "ad") return `<td><strong>${esc(v)}</strong>${terim ? aramaBaglami(k, terim) : ""}</td>`;
+                    if (s.id === "ad") return `<td><strong>${esc(v)}</strong>${k.duzeltmeler?.length ? ` <span class="admin-etiket" title="${k.duzeltmeler.length} alan panelde düzeltildi">düzeltildi</span>` : ""}${terim ? aramaBaglami(k, terim) : ""}</td>`;
                     return `<td class="${s.sayi ? "admin-sayi" : ""}">${esc(v || "-")}</td>`;
                 }).join("")}</tr>`).join("") : `<tr><td colspan="${KISI_SUTUNLARI.length}" class="admin-bos-satir">Filtrelere uyan kişi yok.</td></tr>`}</tbody>`;
     }
@@ -1678,12 +1685,27 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const c = k.cevaplar;
         $("detayBaslik").textContent = k.ad;
         $("detayAlt").textContent = [alanDegeri(k, "unvan_pozisyon"), alanDegeri(k, "departman"),
-            k.form_tarihi && `Form: ${tarihFormatlaTR(k.form_tarihi)}`, alanDegeri(k, "durum"), `Doluluk %${k.doluluk}`, `Dosya: ${k.kaynak}`]
+            k.form_tarihi && `Form: ${tarihFormatlaTR(k.form_tarihi)}`, alanDegeri(k, "durum"), `Doluluk %${k.doluluk}`, `Dosya: ${k.kaynak}`,
+            k.duzeltmeler?.length && `Panelde ${k.duzeltmeler.length} düzeltme`]
             .filter(Boolean).join(" · ");
-        $("detayIcerik").innerHTML = IS_ANALIZI_SORULARI.map((b) => `<section class="admin-detay-bolum"><h3>${esc(b.baslik)}</h3>
-            ${b.sorular.map((s) => `<div class="admin-detay-soru"><p class="admin-detay-etiket">${esc(s.etiket)}</p>${detayCevap(s, c)}</div>`).join("")}</section>`).join("");
+        $("detayJsonBtn").textContent = k.duzeltmeler?.length ? "Düzeltilmiş JSON indir" : "JSON indir";
+        detayIcerikCiz(k);
+        const acikti = !$("detayModal").classList.contains("hidden");
         $("detayModal").classList.remove("hidden");
-        $("detayKapatBtn").focus();
+        if (!acikti) $("detayKapatBtn").focus();
+        void c;
+    }
+
+    function detayIcerikCiz(k) {
+        if (!k) return;
+        const c = k.cevaplar;
+        const duzen = durum.duzenle;
+        $("detayIcerik").classList.toggle("admin-duzen", duzen);
+        $("detayIcerik").innerHTML = (duzen
+            ? `<p class="admin-mesaj uyari">Düzenleme modu: değişiklikler yalnızca bu paneldeki kopyaya kaydedilir; özgün JSON dosyası değişmez ve yapılan her düzeltme listelenir.</p>`
+            : duzeltmeOzetiHtml(k))
+            + IS_ANALIZI_SORULARI.map((b) => `<section class="admin-detay-bolum"><h3>${esc(b.baslik)}</h3>
+            ${b.sorular.map((s) => `<div class="admin-detay-soru"><p class="admin-detay-etiket">${esc(s.etiket)}</p>${duzen ? duzenAlani(s, c) : detayCevap(s, c)}</div>`).join("")}</section>`).join("");
     }
 
     function detayCevap(soru, c) {
@@ -1698,9 +1720,223 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     function detayKapat() {
+        if (durum.duzenle && !confirm("Kaydedilmemiş düzenlemeler silinsin mi?")) return;
+        if (durum.duzenle) duzenModu(false);
         $("detayModal").classList.add("hidden");
         durum.detayId = null;
     }
+
+    // ---- panelde düzeltme ----
+    // Düzeltmeler yalnızca paneldeki kopyaya yazılır. İlk düzeltmede özgün cevaplar saklanır,
+    // her değişiklik kayda geçer; düzeltilmiş kayıt JSON olarak görüşme paneline geri yüklenebilir.
+    const DEPO_ALANLARI = ["id", "form_tarihi", "durum", "guncellenmeTarihi", "olusturulmaTarihi", "sonBolum", "cevaplar", "kaynak",
+        "orijinal", "orijinalTarih", "duzeltmeler"];
+    const depoKaydi = (k) => Object.fromEntries(DEPO_ALANLARI.filter((a) => k[a] !== undefined).map((a) => [a, k[a]]));
+    const kopya = (v) => JSON.parse(JSON.stringify(v ?? null));
+    const metinKisalt = (m, n = 160) => (String(m).length > n ? `${String(m).slice(0, n - 1)}…` : String(m));
+    const GOREV_BOS_DETAY = { d_gelen: [], d_giden: [], d_girdi24: [], d_girdi27: [], d_sistem: [], d_cikti: [], d_kontrol_var: "", d_kontrol: [], d_iskontrol: [] };
+
+    const secenekListesi = (soru) => (soru.secenekler || []).map((s) => (typeof s === "string" ? { deger: s, etiket: s } : s));
+
+    function secimHtml(soru, deger, nitelik) {
+        const ops = secenekListesi(soru);
+        // Seçeneklerde olmayan eski bir değer kaybolmasın
+        if (deger && !ops.some((o) => o.deger === deger)) ops.push({ deger, etiket: deger });
+        return `<select class="input" ${nitelik}><option value="">(boş)</option>${ops.map((o) =>
+            `<option value="${esc(o.deger)}" ${o.deger === deger ? "selected" : ""}>${esc(o.etiket)}</option>`).join("")}</select>`;
+    }
+
+    function duzenHucre(sutun, deger) {
+        const etiket = `data-sutun="${sutun.id}" aria-label="${esc(sutun.baslik)}"`;
+        if (sutun.tip === "onay") {
+            const isaretli = Array.isArray(deger) ? deger.includes("X") : deger === "X";
+            return `<input type="checkbox" ${etiket} ${isaretli ? "checked" : ""}>`;
+        }
+        if (sutun.tip === "secim") return secimHtml(sutun, deger, etiket);
+        // Uzun metin birkaç satırda görünsün
+        const satir = Math.min(5, Math.max(1, Math.ceil(String(deger ?? "").length / 38)));
+        return `<textarea class="input admin-duzen-hucre" rows="${satir}" ${etiket}>${esc(deger ?? "")}</textarea>`;
+    }
+
+    const tabloSatiri = (soru, satir, kimlik) => `<tr data-satir="${kimlik}">${soru.sutunlar.map((s) => `<td>${duzenHucre(s, satir[s.id])}</td>`).join("")}
+        <td><button type="button" class="button ghost small" data-satir-sil title="Satırı sil" aria-label="Satırı sil">✕</button></td></tr>`;
+
+    function duzenAlani(soru, c) {
+        const v = c[soru.id];
+        const ad = `data-alan="${soru.id}"`;
+        switch (soru.tip) {
+            case "textarea":
+                return `<textarea class="input" rows="3" ${ad}>${esc(v ?? "")}</textarea>`;
+            case "liste":
+                return `<textarea class="input" rows="3" ${ad} placeholder="Her satıra bir madde">${esc((Array.isArray(v) ? v : []).join("\n"))}</textarea>`;
+            case "secim":
+                return secimHtml(soru, v, ad);
+            case "onay":
+                return `<div class="admin-duzen-onay" ${ad}>${secenekListesi(soru).map((o) => `<label class="check-item"><input type="checkbox" value="${esc(o.deger)}"
+                    ${(Array.isArray(v) ? v : []).includes(o.deger) ? "checked" : ""}><span>${esc(o.etiket)}</span></label>`).join("")}</div>`;
+            case "tablo":
+                return `<div class="table-wrap"><table class="answer-table admin-duzen-tablo" ${ad}>
+                    <thead><tr>${soru.sutunlar.map((s) => `<th>${esc(s.baslik)}</th>`).join("")}<th></th></tr></thead>
+                    <tbody>${(Array.isArray(v) ? v : []).map((r, i) => tabloSatiri(soru, r || {}, i)).join("")}</tbody></table></div>
+                    <button type="button" class="button ghost small" data-satir-ekle="${soru.id}">+ Satır ekle</button>`;
+            case "matris":
+                return `${detayCevap(soru, c)}<p class="admin-not">Bu alan panelde düzenlenmez; görüşme formundan değiştirin.</p>`;
+            default:
+                return `<input class="input" type="text" ${ad} value="${esc(v ?? "")}">`;
+        }
+    }
+
+    function duzenDegeri(soru, kutu, eski) {
+        const el = kutu.querySelector(`[data-alan="${soru.id}"]`);
+        if (!el) return eski;
+        if (soru.tip === "liste") return el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+        if (soru.tip === "onay") return [...el.querySelectorAll("input:checked")].map((i) => i.value);
+        if (soru.tip === "tablo") {
+            const eskiSatirlar = Array.isArray(eski) ? eski : [];
+            return [...el.querySelectorAll("tbody tr")].map((tr) => {
+                const yeni = tr.dataset.satir === "yeni";
+                // Var olan satır kopyalanır: formda olup tabloda görünmeyen alanlar (görev detayları) korunur
+                const satir = yeni ? (soru.id === "gorevler" ? kopya(GOREV_BOS_DETAY) : {}) : kopya(eskiSatirlar[Number(tr.dataset.satir)]) || {};
+                soru.sutunlar.forEach((s) => {
+                    const g = tr.querySelector(`[data-sutun="${s.id}"]`);
+                    if (s.tip === "onay") {
+                        const once = satir[s.id];
+                        satir[s.id] = typeof once === "string" ? (g.checked ? "X" : "") : (g.checked ? ["X"] : []);
+                    } else satir[s.id] = g.value;
+                });
+                return satir;
+            });
+        }
+        return el.value;
+    }
+
+    // Görünür içerik aynıysa (satır sonu, boşluk, "X" yazımı) değişiklik sayılmaz
+    function karsilastirmaHali(soru, v) {
+        const metin = (x) => String(x ?? "").replace(/\r\n/g, "\n").trim();
+        if (soru.tip === "tablo") return JSON.stringify((Array.isArray(v) ? v : []).map((r) => soru.sutunlar.map((s) => metin(tabloHucre(s, r?.[s.id])))));
+        if (Array.isArray(v) || soru.tip === "liste" || soru.tip === "onay") return JSON.stringify((Array.isArray(v) ? v : []).map(metin));
+        return JSON.stringify(metin(v));
+    }
+
+    // Tablo değişikliği satır satır: "4. satır (Yüklenecek ürünler…): Adet "5" → "1"", silinen ve eklenen satırlar
+    function tabloFarki(soru, eski, yeni, kaynaklar) {
+        const metin = (x) => String(x ?? "").replace(/\r\n/g, "\n").trim();
+        const hucreler = (r) => soru.sutunlar.map((s) => metin(tabloHucre(s, r?.[s.id])));
+        const ozet = (r) => metinKisalt(hucreler(r).filter(Boolean).join(" | ") || "(boş satır)", 60);
+        const eskiler = Array.isArray(eski) ? eski : [];
+        const kalan = new Set(kaynaklar.filter((x) => x !== "yeni").map(Number));
+        const parcalar = [];
+        eskiler.forEach((r, i) => { if (!kalan.has(i)) parcalar.push(`${i + 1}. satır silindi: ${ozet(r)}`); });
+        kaynaklar.forEach((kaynak, j) => {
+            const r = yeni[j];
+            if (kaynak === "yeni") { parcalar.push(`Yeni satır: ${ozet(r)}`); return; }
+            const o = eskiler[Number(kaynak)];
+            const fark = soru.sutunlar.filter((s) => metin(tabloHucre(s, o?.[s.id])) !== metin(tabloHucre(s, r[s.id])))
+                .map((s) => `${s.baslik}: "${metinKisalt(metin(tabloHucre(s, o?.[s.id])) || "boş", 40)}" → "${metinKisalt(metin(tabloHucre(s, r[s.id])) || "boş", 40)}"`);
+            if (fark.length) parcalar.push(`${Number(kaynak) + 1}. satır (${metinKisalt(hucreler(o)[0] || "-", 40)}): ${fark.join(", ")}`);
+        });
+        return parcalar;
+    }
+
+    async function kaydiGuncelle(depo) {
+        kayitlar = kayitlar.map((x) => (x.id === depo.id ? turet(depo) : x));
+        if (dbKullanilabilir) {
+            try { await dbYaz([depo]); } catch (e) { dbKullanilabilir = false; mesajGoster("Tarayıcı deposuna yazılamadı; düzeltme sayfa kapanınca silinir.", true); }
+        }
+        ciz();
+    }
+
+    function duzenModu(acik) {
+        durum.duzenle = acik;
+        ["detayDuzenleBtn", "detayJsonBtn", "detayWordBtn", "detayKaldirBtn"].forEach((id) => $(id).classList.toggle("hidden", acik));
+        ["detayKaydetBtn", "detayVazgecBtn"].forEach((id) => $(id).classList.toggle("hidden", !acik));
+        if (durum.detayId) detayIcerikCiz(kayitlar.find((x) => x.id === durum.detayId));
+        $(acik ? "detayKaydetBtn" : "detayDuzenleBtn").focus();
+    }
+
+    async function duzeltmeyiKaydet() {
+        const k = kayitlar.find((x) => x.id === durum.detayId);
+        if (!k) return;
+        const kutu = $("detayIcerik");
+        const yeniCevaplar = { ...k.cevaplar };
+        const degisen = [];
+        SORULAR.forEach((s) => {
+            if (s.tip === "matris") return;
+            const eski = k.cevaplar[s.id];
+            const yeni = duzenDegeri(s, kutu, eski);
+            if (karsilastirmaHali(s, eski) === karsilastirmaHali(s, yeni)) return;
+            yeniCevaplar[s.id] = yeni;
+            const kayit = { alan: s.id, etiket: kisaEtiket(s), eski: metinKisalt(cevapMetni(s, eski, k.cevaplar)), yeni: metinKisalt(cevapMetni(s, yeni, yeniCevaplar)) };
+            if (s.tip === "tablo") {
+                const kaynaklar = [...kutu.querySelectorAll(`[data-alan="${s.id}"] tbody tr`)].map((tr) => tr.dataset.satir);
+                kayit.fark = tabloFarki(s, eski, yeni, kaynaklar);
+            }
+            degisen.push(kayit);
+        });
+        if (!degisen.length) { duzenModu(false); return; }
+        const tarih = new Date().toISOString();
+        const depo = {
+            ...depoKaydi(k),
+            orijinal: k.orijinal || kopya(k.cevaplar),
+            orijinalTarih: k.orijinal ? k.orijinalTarih : k.guncellenmeTarihi,
+            cevaplar: yeniCevaplar,
+            // Güncellenme tarihi ilerler: eski JSON tekrar yüklenirse düzeltmenin üstüne yazmaz
+            guncellenmeTarihi: tarih,
+            duzeltmeler: [...(k.duzeltmeler || []), ...degisen.map((d) => ({ ...d, tarih }))]
+        };
+        await kaydiGuncelle(depo);
+        duzenModu(false);
+        detayAc(depo.id);
+        mesajGoster(`${turet(depo).ad}: ${degisen.length} alan düzeltildi (${degisen.map((d) => d.etiket).slice(0, 3).join(", ")}${degisen.length > 3 ? " …" : ""}).`);
+    }
+
+    async function duzeltmeleriGeriAl() {
+        const k = kayitlar.find((x) => x.id === durum.detayId);
+        if (!k?.orijinal) return;
+        if (!confirm(`${k.ad} için ${k.duzeltmeler.length} düzeltmenin tümü geri alınsın mı? Özgün cevaplar geri yüklenir.`)) return;
+        const depo = depoKaydi(k);
+        depo.cevaplar = k.orijinal;
+        depo.guncellenmeTarihi = k.orijinalTarih || "";
+        delete depo.orijinal;
+        delete depo.orijinalTarih;
+        delete depo.duzeltmeler;
+        await kaydiGuncelle(depo);
+        detayAc(depo.id);
+        mesajGoster(`${turet(depo).ad}: düzeltmeler geri alındı.`);
+    }
+
+    // Görüşme panelinin JSON biçimi (orada "JSON Yükle" ile içe aktarılabilir)
+    function disaAktarim(k) {
+        return {
+            form_tarihi: k.form_tarihi,
+            durum: k.durum,
+            cevaplar: k.cevaplar,
+            ...(k.sonBolum ? { sonBolum: k.sonBolum } : {}),
+            ...(String(k.id).startsWith("dosya:") ? {} : { id: k.id }),
+            ...(k.olusturulmaTarihi ? { olusturulmaTarihi: k.olusturulmaTarihi } : {}),
+            guncellenmeTarihi: k.guncellenmeTarihi || new Date().toISOString()
+        };
+    }
+
+    const dosyaAdiParcasi = (m) => siklikNormal(m).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "kayit";
+
+    function jsonIndir(ad, veri) {
+        saveAs(new Blob([JSON.stringify(veri, null, 2)], { type: "application/json" }), ad);
+    }
+
+    function duzeltmeOzetiHtml(k) {
+        if (!k.duzeltmeler?.length) return "";
+        return `<section class="admin-duzeltme-ozet">
+            <div class="admin-duzeltme-ust"><h3>Panelde yapılan düzeltmeler (${k.duzeltmeler.length})</h3>
+                <button type="button" class="button ghost small" data-geri-al>Tümünü geri al</button></div>
+            <p class="admin-not">Özgün JSON dosyası değişmedi. Düzeltilmiş hali "JSON indir" ile alıp görüşme paneline yükleyebilirsiniz.</p>
+            ${tabloHtml(["Alan", "Değişiklik", "Tarih"], [...k.duzeltmeler].reverse().map((d) =>
+                [d.etiket, d.fark ? d.fark.join("\n") : `"${d.eski || "boş"}" → "${d.yeni || "boş"}"`,
+                    new Date(d.tarih).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })]))}
+        </section>`;
+    }
+
+
 
     // ---- CSV ----
     function csvIndir(ad, basliklar, satirlar) {
@@ -1873,6 +2109,29 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     });
 
     $("detayKapatBtn").addEventListener("click", detayKapat);
+    $("detayDuzenleBtn").addEventListener("click", () => duzenModu(true));
+    $("detayVazgecBtn").addEventListener("click", () => duzenModu(false));
+    $("detayKaydetBtn").addEventListener("click", () => duzeltmeyiKaydet().catch((e) => alert("Kaydedilemedi: " + e.message)));
+    $("detayJsonBtn").addEventListener("click", () => {
+        const k = kayitlar.find((x) => x.id === durum.detayId);
+        if (k) jsonIndir(`${dosyaAdiParcasi(k.ad)}-${k.duzeltmeler?.length ? "duzeltilmis-" : ""}${bugun()}.json`, disaAktarim(k));
+    });
+    $("duzeltilenBtn").addEventListener("click", () => {
+        const liste = kayitlar.filter((k) => k.duzeltmeler?.length);
+        if (liste.length) jsonIndir(`duzeltilmis-kayitlar-${bugun()}.json`, liste.map(disaAktarim));
+    });
+    $("detayIcerik").addEventListener("click", (e) => {
+        if (e.target.closest("[data-geri-al]")) { duzeltmeleriGeriAl(); return; }
+        const sil = e.target.closest("[data-satir-sil]");
+        if (sil) { sil.closest("tr").remove(); return; }
+        const ekle = e.target.closest("[data-satir-ekle]");
+        if (ekle) {
+            const soru = SORULAR.find((s) => s.id === ekle.dataset.satirEkle);
+            const tbody = $("detayIcerik").querySelector(`[data-alan="${soru.id}"] tbody`);
+            tbody.insertAdjacentHTML("beforeend", tabloSatiri(soru, {}, "yeni"));
+            tbody.lastElementChild.querySelector("textarea, select, input")?.focus();
+        }
+    });
     $("detayModal").addEventListener("click", (e) => { if (e.target === $("detayModal")) detayKapat(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && durum.detayId) detayKapat(); });
     $("detayWordBtn").addEventListener("click", async () => {
