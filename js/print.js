@@ -57,15 +57,10 @@ function printCevapHtml(soru, cevap, cevaplar) {
     return `<p>${printMetni(metin)}</p>`;
 }
 
-function kayitYazdir(kayit) {
+function kayitYazdirmaHtml(kayit) {
     const c = varsayilanlariUygula(kayit.cevaplar || {});
-    const kok = document.getElementById("printRoot");
-    if (!kok) {
-        alert("Yazdırma alanı bulunamadı.");
-        return;
-    }
     const baslik = c.personel_ismi || "İsimsiz Kayıt";
-    kok.innerHTML = `
+    return `
         <h1>İş / Görev Analizi</h1>
         <p class="pv-meta">${printMetni(baslik)} · ${printMetni(c.unvan_pozisyon || "")} · Form Tarihi: ${printMetni(tarihFormatlaTR(kayit.form_tarihi))}</p>
         ${IS_ANALIZI_SORULARI.map((bolum) => `
@@ -76,6 +71,22 @@ function kayitYazdir(kayit) {
                     ${printCevapHtml(soru, c[soru.id], c)}
                 </div>`).join("")}
         `).join("")}`;
-    document.title = kayitDosyaAdi(kayit).replace(/\.json$/, "");
+}
+
+function kayitYazdir(kayit) {
+    kayitlariYazdir([kayit], kayitDosyaAdi(kayit).replace(/\.json$/, ""));
+}
+
+// Birden çok kayıt: her biri yeni sayfada; tarayıcının "PDF olarak kaydet" hedefiyle tek PDF olur
+function kayitlariYazdir(kayitlar, baslik) {
+    const kok = document.getElementById("printRoot");
+    if (!kok) {
+        alert("Yazdırma alanı bulunamadı.");
+        return;
+    }
+    kok.innerHTML = kayitlar.map((k, i) => `<section class="pv-kayit"${i ? ' style="page-break-before: always; break-before: page;"' : ""}>${kayitYazdirmaHtml(k)}</section>`).join("");
+    const eskiBaslik = document.title;
+    document.title = baslik;
+    window.addEventListener("afterprint", () => { document.title = eskiBaslik; }, { once: true });
     window.print();
 }

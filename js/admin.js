@@ -4506,6 +4506,17 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     });
 
     $("detayKapatBtn").addEventListener("click", detayKapat);
+    // PDF: görüşme panelindeki yazdırma görünümü (panel düzeltmeleri dahil); tarayıcıda "PDF olarak kaydet"
+    $("detayPdfBtn").addEventListener("click", () => {
+        const k = kayitlar.find((x) => x.id === durum.detayId);
+        if (k) kayitYazdir({ form_tarihi: k.form_tarihi, cevaplar: k.cevaplar });
+    });
+    $("topluPdfBtn").addEventListener("click", () => {
+        const liste = siraliKisiler(filtreliKayitlar());
+        if (!liste.length) return;
+        if (liste.length > 15 && !confirm(`${liste.length} kişinin formu tek PDF'e hazırlanacak (her kişi ayrı sayfada başlar). Devam edilsin mi?`)) return;
+        kayitlariYazdir(liste.map((k) => ({ form_tarihi: k.form_tarihi, cevaplar: k.cevaplar })), `is-analizi-formlari-${liste.length}-kisi-${bugun()}`);
+    });
     $("detayDuzenleBtn").addEventListener("click", () => duzenModu(true));
     $("detayVazgecBtn").addEventListener("click", () => duzenModu(false));
     $("detayKaydetBtn").addEventListener("click", () => duzeltmeyiKaydet().catch((e) => alert("Kaydedilemedi: " + e.message)));

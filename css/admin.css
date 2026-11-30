@@ -908,3 +908,11 @@ button.admin-dugum:focus-visible {
 .admin-yapi-agac li {
     margin-bottom: 4px;
 }
+
+/* Yazdırma: panel öğeleri PDF'e girmez */
+@media print {
+    .admin-modal,
+    .admin-surukle {
+        display: none !important;
+    }
+}
