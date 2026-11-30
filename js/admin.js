@@ -261,7 +261,7 @@
             }
             let gecerli = 0;
             for (const ham of Array.isArray(veri) ? veri : [veri]) {
-                const k = kayitHazirla(ham, f.webkitRelativePath || f.name);
+                const k = kayitHazirla(ham, f.yol || f.webkitRelativePath || f.name);
                 if (!k) continue;
                 gecerli++;
                 const mevcut = harita.get(k.id);
@@ -2352,11 +2352,48 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         if (!suruklemeSayac) $("suruklemeKatman").classList.add("hidden");
     });
     document.addEventListener("dragover", (e) => e.preventDefault());
+    // Sürükle-bırak: dosyalar ve klasörler (alt klasörler dahil) taranır, içindeki JSON'lar alınır
+    function girdiOku(girdi, toplanan) {
+        if (girdi.isFile) {
+            if (!/\.json$/i.test(girdi.name) || girdi.name.startsWith(".")) return Promise.resolve();
+            return new Promise((tamam) => girdi.file((f) => {
+                f.yol = girdi.fullPath.replace(/^\//, "");
+                toplanan.push(f);
+                tamam();
+            }, () => tamam()));
+        }
+        if (!girdi.isDirectory) return Promise.resolve();
+        const okuyucu = girdi.createReader();
+        // readEntries her çağrıda en fazla ~100 girdi döndürür; boş dönene kadar okunur
+        const parti = () => new Promise((tamam) => okuyucu.readEntries(tamam, () => tamam([])));
+        return (async () => {
+            for (let liste = await parti(); liste.length; liste = await parti()) {
+                await Promise.all(liste.map((g) => girdiOku(g, toplanan)));
+            }
+        })();
+    }
+
     document.addEventListener("drop", async (e) => {
         e.preventDefault();
         suruklemeSayac = 0;
         $("suruklemeKatman").classList.add("hidden");
-        if (e.dataTransfer?.files?.length) await dosyalariYukle(e.dataTransfer.files);
+        const dt = e.dataTransfer;
+        if (!dt) return;
+        // Girdiler await'ten önce alınmalı: olay bitince dataTransfer boşalır
+        const girdiler = [...(dt.items || [])].filter((i) => i.kind === "file").map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+        if (!girdiler.length) {
+            if (dt.files?.length) await dosyalariYukle(dt.files);
+            return;
+        }
+        const klasorVar = girdiler.some((g) => g.isDirectory);
+        if (klasorVar) mesajGoster("Klasör taranıyor…");
+        const toplanan = [];
+        await Promise.all(girdiler.map((g) => girdiOku(g, toplanan)));
+        if (!toplanan.length) {
+            mesajGoster(klasorVar ? "Bırakılan klasörde JSON dosyası bulunamadı." : "Bırakılanlar arasında JSON dosyası yok.", true);
+            return;
+        }
+        await dosyalariYukle(toplanan);
     });
 
     $("temizleBtn").addEventListener("click", async () => {

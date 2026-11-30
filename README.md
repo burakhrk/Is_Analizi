@@ -42,7 +42,8 @@ Odak:
 
 `admin.html`: görüşme panelinden ayrı, yerelden toplu JSON yükleyip inceleme
 sayfası (görüşmeler ana sayfasındaki **Analiz Paneli** düğmesiyle açılır). JSON dosyaları, klasör ya da
-sürükle-bırak ile eklenir; aynı kayıt tekrar gelirse en güncel hali kalır.
+sürükle-bırak ile eklenir (bırakılan klasörlerin alt klasörleri dahil tüm JSON'ları
+alınır); aynı kayıt tekrar gelirse en güncel hali kalır.
 Sekmeler: Kişiler (filtre, aramada eşleşen cümle, sıralama, detay, Word),
 Soru Bazlı (cevap dağılımı, çubuğa tıklayıp süzme), Görev Havuzu (benzer
 görevler birleşik, aylık iş yükü), Karşılaştırma (departman / bölüm / ünvan /
