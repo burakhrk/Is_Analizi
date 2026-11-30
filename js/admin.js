@@ -48,7 +48,9 @@
         tanimSecim: null,
         duzenle: false,
         sozlukAlan: "departman",
-        sureEsasi: "olcekli"
+        sureEsasi: "olcekli",
+        iseAlimGrup: "unvan",
+        iseAlimSecim: null
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1901,6 +1903,298 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // =====================================================================
+    // İşe alım kriterleri: serbest metin cevaplar standart kalemlere çevrilir,
+    // ünvan ya da kademe bazında kaç kişinin hangi kriteri istediği sayılır.
+    // =====================================================================
+
+    // Kademe ünvandan çıkarılır (parantez içi yok sayılır); sıra önemlidir:
+    // "Üretim vardiya sorumlusu Boylama mühendisi" -> Mühendis, "Aşçı Yardımcısı" -> Personel
+    const KADEMELER = [
+        ["Müdür", ["mudur"]], ["Şef", ["sef"]], ["Amir", ["amir"]], ["Mühendis", ["muhendis"]],
+        ["Sorumlu / Uzman", ["sorumlu", "uzman"]], ["Formen", ["formen"]],
+        ["Personel", ["yardimci", "personel", "isci", "operator", "eleman"]], ["Usta", ["usta", "asci"]],
+        ["Teknik", ["teknik", "teknisyen", "bakim"]]
+    ];
+    const KADEME_SIRASI = [...KADEMELER.map(([ad]) => ad), "Diğer"];
+
+    function kademe(k) {
+        const n = metinNormal(String(alanDegeri(k, "unvan_pozisyon")).replace(/\([^)]*\)/g, " "));
+        const bulunan = KADEMELER.find(([, kokler]) => iceriyor(n, kokler).length);
+        return bulunan ? bulunan[0] : "Diğer";
+    }
+
+    const EGITIM_DUZEYLERI = ["Şart yok", "Okuryazar", "İlkokul", "Ortaokul", "Lise", "Ön lisans", "Lisans", "Yüksek lisans"];
+
+    // Metinde geçen eğitim düzeyleri (sıra numarası); "Önlisans ve Lisans" -> [5, 6]
+    function egitimDuzeyleri(metin) {
+        let n = metinNormal(metin);
+        const bul = new Set();
+        if (/ yuksek lisans| master/.test(n)) { bul.add(7); n = n.replace(/ yuksek lisans/g, " "); }
+        if (/ on ?lisans| meslek yuksek| myo | teknikeri? /.test(n)) { bul.add(5); n = n.replace(/ on ?lisans/g, " "); }
+        if (/ lisans| universite| fakulte| muhendis/.test(n)) bul.add(6);
+        if (/ lise/.test(n)) bul.add(4);
+        if (/ orta ?okul| ilkogretim/.test(n)) bul.add(3);
+        if (/ ilk ?okul/.test(n)) bul.add(2);
+        if (/ okur ?yazar/.test(n)) bul.add(1);
+        if (!bul.size && / (yok|gerek yok|gerekmez|gerekli degil|gerekliligi yok|sart degil|onemli degil|aranmaz)/.test(n)) bul.add(0);
+        return [...bul];
+    }
+
+    const EGITIM_ALANLARI = [
+        ["Su ürünleri", ["su urun"]], ["Gıda", ["gida"]], ["Kimya / Biyoloji", ["kimya", "biyolo"]], ["Ziraat / Tarım", ["ziraat", "tarim"]],
+        ["Makine / Elektrik", ["makine", "makina", "elektri", "mekatron"]], ["Endüstri", ["endustri"]], ["İşletme / İktisat", ["isletme", "iktisat"]],
+        ["İK / Çalışma ekonomisi", ["insan kaynak", "ceko", "calisma ekonomi"]], ["Muhasebe / Maliye", ["muhasebe", "maliye"]],
+        ["Aşçılık / Gastronomi", ["ascilik", "gastronomi", "mutfak"]], ["Bilgisayar / Bilişim", ["bilgisayar", "bilisim"]]
+    ];
+
+    const SERTIFIKALAR = [
+        ["Hijyen belgesi", ["hijyen"]], ["HACCP", ["haccp"]], ["BRC", ["brc"]], ["IFS", ["ifs"]], ["ISO 9001", ["iso 9001"]],
+        ["Gıda güvenliği (ISO 22000 vb.)", ["iso 22000", "fssc", "gida guvenl"]], ["Helal", ["helal", "halal"]],
+        ["İSG eğitimi", ["isg", "is sagligi", "is guvenligi"]], ["İlk yardım", ["ilk yardim", "ilkyardim"]],
+        ["Forklift / iş makinesi", ["forklift", "is makine", "operator"]], ["Sürücü belgesi", ["ehliyet", "surucu belge"]],
+        ["Ustalık / MYK belgesi", ["ustalik", "usta ogretici", "myk", "mesleki yeterlil"]], ["GlobalG.A.P.", ["global gap", "globalgap"]],
+        ["ASC / MSC", ["asc ", "msc ", "ascmsc"]], ["Bilgisayar / Office sertifikası", ["office", "bilgisayar", "excel"]]
+    ];
+
+    // Yetkinlik sözlüğü: görüşmedeki farklı ifadeler standart yetkinliğe bağlanır (kelime başı eşleşir)
+    const YETKINLIKLER = [
+        { ad: "İletişim", tur: "Davranışsal", kokler: ["iletisim", "ikna", "insan iliski", "diksiyon", "kendini ifade", "muzakere", "guler yuz", "saygi", "yaklasim"] },
+        { ad: "Ekip yönetimi / liderlik", tur: "Davranışsal", kokler: ["ekip yonet", "liderlik", "lider", "personel yonet", "insan yonet", "yonetici", "yonlendir", "yonetme", "motive", "vardiya yonet"] },
+        { ad: "Takım çalışması", tur: "Davranışsal", kokler: ["takim calis", "ekip calis", "ekip ruh", "uyumlu", "uyum", "takim ruh"] },
+        { ad: "Zaman yönetimi / hız", tur: "Davranışsal", kokler: ["zaman yonet", "hizli", "cabuk", "seri ", "pratik ol"] },
+        { ad: "Planlama ve organizasyon", tur: "Davranışsal", kokler: ["planla", "organiz", "koordin", "programla"] },
+        { ad: "Analitik düşünme / problem çözme", tur: "Davranışsal", kokler: ["analitik", "problem coz", "cozum odak", "pratik zeka", "karar ver", "mantik", "zeki", "zeka", "hafiza"] },
+        { ad: "Öğrenmeye açıklık", tur: "Davranışsal", kokler: ["gelisime acik", "ogrenme", "sorgula", "yenilige acik", "kendini gelistir"] },
+        { ad: "Stres ve kriz yönetimi", tur: "Davranışsal", kokler: ["kriz", "stres", "baski alt", "sakin"] },
+        { ad: "Dikkat ve titizlik", tur: "Davranışsal", kokler: ["dikkat", "titiz", "detay", "ozen", "takip", "takib", "kontrol becer", "kontrol yetene", "kontrollu", "ayrinti"] },
+        { ad: "Sorumluluk ve disiplin", tur: "Davranışsal", kokler: ["sorumluluk", "disiplin", "duzenli", "guvenilir", "durust", "ahlak", "ozveri", "azim", "isini sev", "calisk"] },
+        { ad: "Empati ve sabır", tur: "Davranışsal", kokler: ["empati", "sabir", "sabirl", "anlayis"] },
+        { ad: "Bilgisayar / Office", tur: "Teknik", kokler: ["bilgisayar", "office", "excel", "word", "powerpoint", "erp", "program kullan", "pc ", "netsis", "mail", "e posta", "eposta", "pdks"] },
+        { ad: "Gıda güvenliği ve kalite sistemleri", tur: "Teknik", kokler: ["hijyen", "haccp", "gida guvenl", "sanitasyon", "brc", "ifs", "gmp", "kalite yonetim", "kalite guvence", "kalite surec", "hammadde kalite"] },
+        { ad: "Raporlama ve dokümantasyon", tur: "Teknik", kokler: ["rapor", "dokuman", "dokumantasyon", "kayit takib", "kayit tut", "evrak"] },
+        { ad: "İK / bordro / muhasebe bilgisi", tur: "Teknik", kokler: ["muhasebe", "bordro", "tahakkuk", "puantaj", "ise alim", "oryantasyon", "is kazasi", "ozluk", "sgk"] },
+        { ad: "Ürün / balık bilgisi", tur: "Teknik", kokler: ["balik", "balig", "urun bilgi", "tur bilgi", "kalibre", "fileto", "kesim", "su urun"] },
+        { ad: "Kalite kontrol ve ölçüm", tur: "Teknik", kokler: ["kalite kontrol", "etiket kontrol", "olcum", "olcu", "gramaj", "numune", "termometre", "sicaklik"] },
+        { ad: "Makine / ekipman kullanımı", tur: "Teknik", kokler: ["makine", "makina", "ekipman", "forklift", "transpalet", "handlift", "cihaz", "el aleti", "el aletler", "elektrik"] },
+        { ad: "Hesap / sayısal beceri", tur: "Teknik", kokler: ["hesap", "matematik", "sayisal", "rakam"] },
+        { ad: "Mevzuat ve prosedür bilgisi", tur: "Teknik", kokler: ["mevzuat", "kanun", "is hukuk", "prosedur", "standart", "yonetmelik"] },
+        { ad: "El becerisi", tur: "Teknik", kokler: ["el beceri", "el yatkin", "el pratik", "el kabiliyet", "bicak"] },
+        { ad: "Fiziksel dayanıklılık", tur: "Teknik", kokler: ["dayanikli", "dayanakli", "soguga", "guclu olmal", "kuvvet", "ayakta", "fiziksel", "saglikli"] },
+        { ad: "Eğitim verme / öğretme", tur: "Teknik", kokler: ["egitim ver", "ogret", "egitmen", "yetistir"] }
+    ];
+
+    const varMi = (metin) => !bosMu(metin) && !anlamsizMi(metin) && !YOK_DEGER.test(String(metin).trim());
+
+    // Bir kişinin işe alıma ilişkin cevaplarının standart hali (sonuç önbelleğe alınır)
+    const kriterOnbellek = new WeakMap();
+    function kisiKriterleri(k) {
+        if (kriterOnbellek.has(k)) return kriterOnbellek.get(k);
+        const c = k.cevaplar;
+        const duzeyler = egitimDuzeyleri(c.egitim);
+        const egitimN = metinNormal(c.egitim);
+        const denN = metinNormal(c.yeni_deneyim);
+        const sartDegil = / (olmasa da olur|deneyim gerek(mez| yok)|deneyimsiz|sart degil|aranmaz|gerekmez)/.test(denN);
+        const sertMaddeler = (c.lisans_sertifikalar || []).flatMap(listeMaddeleri).filter((m) => m && !anlamsizMi(m));
+        const sertifikalar = new Set();
+        const digerSertifika = [];
+        sertMaddeler.filter((m) => !YOK_DEGER.test(m)).forEach((m) => {
+            const n = metinNormal(m);
+            const es = SERTIFIKALAR.filter(([, kok]) => iceriyor(n, kok).length).map(([ad]) => ad);
+            if (es.length) es.forEach((e) => sertifikalar.add(e));
+            else if (!/ (lisans|onlisans|diploma|mezun)/.test(n)) digerSertifika.push(m);
+        });
+        const yetN = metinNormal(`${c.diger_bilgi_beceri || ""} ${c.yeni_deneyim || ""}`);
+        const fiziksel = sayiyaCevir(c.caba_fiziksel_yuzde);
+        const faktorSoru = SORULAR.find((s) => s.id === "ortam_faktor");
+        const faktorler = [...new Set((c.ortam_faktor || []).map((x) => String(x).split(":")[1]).filter((f) => f && f !== "diger"))]
+            .map((f) => faktorSoru?.secenekler.find((o) => o.deger === f)?.etiket || f);
+        const sonuc = {
+            egitim: duzeyler.length ? Math.min(...duzeyler) : null,
+            egitimAlan: EGITIM_ALANLARI.filter(([, kok]) => iceriyor(egitimN, kok).length).map(([ad]) => ad),
+            deneyimAy: sartDegil ? 0 : sureAy(c.yeni_deneyim),
+            deneyimSartDegil: sartDegil,
+            sektor: [
+                ...(iceriyor(denN, ["su urun", "balik"]).length ? ["Su ürünleri / balık sektörü"] : []),
+                ...(iceriyor(denN, ["gida"]).length ? ["Gıda sektörü"] : []),
+                ...(iceriyor(denN, ["yonet", "liderlik"]).length ? ["Yönetim / ekip yönetimi deneyimi"] : [])
+            ],
+            sertifikaCevap: sertMaddeler.length > 0,
+            sertifikaYok: sertMaddeler.length > 0 && sertMaddeler.every((m) => YOK_DEGER.test(m)),
+            sertifikalar: [...sertifikalar],
+            digerSertifika,
+            yetkinlikler: YETKINLIKLER.filter((y) => iceriyor(yetN, y.kokler).length).map((y) => y.ad),
+            // Büyük/küçük harf farkı tek ad sayılır ("barkod makinesi" = "Barkod makinesi")
+            sistemler: [...new Map((c.sistemler || []).flatMap(listeMaddeleri).map(sistemAdi).filter(Boolean)
+                .map((s) => [kucuk(s), s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1)])).values()],
+            fiziksel: Number.isNaN(fiziksel) ? null : fiziksel,
+            faktorler,
+            ayakta: iceriyor(metinNormal(`${c.caba_fiziksel_aciklama || ""} ${c.diger_bilgi_beceri || ""}`), ["ayakta"]).length > 0,
+            isbasiAy: sureAy(c.yetkinlik_suresi, true),
+            haftalikGun: String(c.haftalik_gun ?? "").trim(),
+            fazlaMesai: varMi(c.fazla_mesai),
+            nobet: varMi(c.nobet),
+            yonetici: c.liderlik_var === "Evet"
+        };
+        kriterOnbellek.set(k, sonuc);
+        return sonuc;
+    }
+
+    const ortanca = (dizi) => {
+        const s = dizi.filter((x) => x != null && !Number.isNaN(x)).sort((a, b) => a - b);
+        return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
+    };
+
+    // Bir grubun (ünvan / kademe) işe alım profili: her kriter için öneri, destek (k/n) ve durum
+    function iseAlimProfili(kisiler) {
+        const n = kisiler.length;
+        const kr = kisiler.map(kisiKriterleri);
+        const durumAdi = (destek, yanit = n) => (!yanit ? "Veri yok" : destek / n >= 0.5 ? "Zorunlu (öneri)" : destek ? "Tercih" : "Veri yok");
+        const sayim = (fn) => {
+            const m = new Map();
+            kr.forEach((x) => [...new Set(fn(x) || [])].forEach((d) => m.set(d, (m.get(d) || 0) + 1)));
+            return [...m.entries()].sort((a, b) => b[1] - a[1] || karsilastir(a[0], b[0]));
+        };
+        const satirlar = [];
+        const ekle = (grup, kriter, oneri, destek, durum, detay = "") => satirlar.push({ grup, kriter, oneri, destek, durum, detay });
+
+        // Eğitim: belirtilen asgari düzeylerin ortancası (grubun en az yarısının istediği düzey);
+        // destek = en az bu düzeyi isteyenler
+        const egitimler = kr.map((x) => x.egitim).filter((x) => x != null);
+        if (egitimler.length) {
+            const dag = sayim((x) => (x.egitim == null ? [] : [x.egitim]));
+            const onerilen = ortanca(egitimler);
+            const destek = egitimler.filter((e) => e >= onerilen).length;
+            const farkli = Math.max(...egitimler) - Math.min(...egitimler) >= 2;
+            ekle("Eğitim", "Asgari eğitim düzeyi", EGITIM_DUZEYLERI[onerilen], destek, onerilen === 0 ? "Şart yok" : durumAdi(destek),
+                `${dag.sort((a, b) => b[0] - a[0]).map(([d, s]) => `${EGITIM_DUZEYLERI[d]} ${s}`).join(", ")}${farkli ? " · görüşler farklı" : ""}`);
+        } else ekle("Eğitim", "Asgari eğitim düzeyi", "-", 0, "Veri yok");
+        sayim((x) => x.egitimAlan).forEach(([alan, s]) => ekle("Eğitim", "Eğitim alanı", alan, s, durumAdi(s)));
+
+        // Deneyim: belirtilen asgari sürelerin ortancası
+        const sureler = kr.filter((x) => x.deneyimAy != null && !x.deneyimSartDegil).map((x) => x.deneyimAy);
+        const sartDegil = kr.filter((x) => x.deneyimSartDegil).length;
+        if (sureler.length || sartDegil) {
+            const o = ortanca(sureler);
+            const aralik = sureler.length > 1 ? ` (${ayMetni(Math.min(...sureler))} – ${ayMetni(Math.max(...sureler))})` : "";
+            ekle("Deneyim", "Asgari deneyim süresi", sartDegil > sureler.length ? "Şart değil" : `${ayMetni(o)}${aralik}`, Math.max(sureler.length, sartDegil),
+                sartDegil > sureler.length ? "Şart yok" : durumAdi(sureler.length), [sureler.length ? `${sureler.length} kişi süre belirtti` : "", sartDegil ? `${sartDegil} kişi "şart değil" dedi` : ""].filter(Boolean).join(" · ")
+                + (sartDegil && sureler.length ? " · görüşler farklı" : ""));
+        } else ekle("Deneyim", "Asgari deneyim süresi", "-", 0, "Veri yok");
+        sayim((x) => x.sektor).forEach(([s, d]) => ekle("Deneyim", "Deneyim alanı", s, d, durumAdi(d)));
+
+        // Sertifikalar
+        const sertifikaYanit = kr.filter((x) => x.sertifikaCevap).length;
+        const yokDiyen = kr.filter((x) => x.sertifikaYok).length;
+        const sertifikalar = sayim((x) => x.sertifikalar);
+        sertifikalar.forEach(([s, d]) => ekle("Belge", "Lisans / sertifika", s, d, durumAdi(d)));
+        if (!sertifikalar.length) ekle("Belge", "Lisans / sertifika", yokDiyen ? "Gerekmiyor" : "-", yokDiyen, yokDiyen ? "Şart yok" : "Veri yok", yokDiyen ? `${yokDiyen} kişi "yok" dedi` : "");
+        else if (yokDiyen) satirlar[satirlar.length - 1].detay = `${yokDiyen} kişi "yok" dedi`;
+        const digerSert = sayim((x) => x.digerSertifika.map((m) => m.replace(/\s+/g, " ")));
+        if (digerSert.length) ekle("Belge", "Diğer belgeler", digerSert.slice(0, 4).map(([m]) => m).join("; "), digerSert[0][1], "Tercih", "sözlükte olmayan ifadeler");
+
+        // Yetkinlikler
+        sayim((x) => x.yetkinlikler).forEach(([y, d]) => {
+            const tanim = YETKINLIKLER.find((t) => t.ad === y);
+            ekle(tanim.tur === "Teknik" ? "Teknik yetkinlik" : "Davranışsal yetkinlik", "Yetkinlik", y, d, d / n >= 0.5 ? "Temel" : "Tercih");
+        });
+        sayim((x) => x.sistemler).slice(0, 6).forEach(([s, d]) => ekle("Teknik yetkinlik", "Sistem / program", s, d, durumAdi(d)));
+
+        // Fiziksel gereksinim ve çalışma koşulları
+        const fiz = ortanca(kr.map((x) => x.fiziksel));
+        if (fiz != null) ekle("Çalışma koşulları", "Fiziksel efor", `%${fiz} (${fiz >= 60 ? "yüksek" : fiz >= 30 ? "orta" : "düşük"})`, kr.filter((x) => x.fiziksel != null).length, "Bilgi");
+        const ayakta = kr.filter((x) => x.ayakta).length;
+        if (ayakta) ekle("Çalışma koşulları", "Uzun süre ayakta çalışma", "Var", ayakta, "Bilgi");
+        sayim((x) => x.faktorler).filter(([, d]) => d / n >= 0.25).forEach(([f, d]) => ekle("Çalışma koşulları", "Ortam koşulu", f, d, "Bilgi"));
+        const gun = sayim((x) => (x.haftalikGun ? [x.haftalikGun] : []))[0];
+        if (gun) ekle("Çalışma koşulları", "Haftalık çalışma", `${gun[0]} gün`, gun[1], "Bilgi");
+        const mesai = kr.filter((x) => x.fazlaMesai).length;
+        if (mesai) ekle("Çalışma koşulları", "Fazla mesai", "Olabilir", mesai, "Bilgi");
+        const nobet = kr.filter((x) => x.nobet).length;
+        if (nobet) ekle("Çalışma koşulları", "Nöbet", "Olabilir", nobet, "Bilgi");
+
+        // Uyum süresi
+        const isbasi = kr.map((x) => x.isbasiAy).filter((x) => x != null);
+        ekle("Uyum", "İş başı eğitim süresi", isbasi.length ? ayMetni(ortanca(isbasi)) : "-", isbasi.length, isbasi.length ? "Bilgi" : "Veri yok",
+            isbasi.length > 1 ? `${ayMetni(Math.min(...isbasi))} – ${ayMetni(Math.max(...isbasi))}` : "");
+
+        const eksik = [];
+        if (!egitimler.length) eksik.push("eğitim düzeyi");
+        if (!sureler.length && !sartDegil) eksik.push("deneyim");
+        if (!sertifikaYanit) eksik.push("sertifika");
+        if (!kr.some((x) => x.yetkinlikler.length)) eksik.push("yetkinlik");
+        if (!isbasi.length) eksik.push("iş başı süresi");
+        const celiski = satirlar.filter((s) => s.detay.includes("görüşler farklı")).map((s) => s.kriter);
+        return { n, satirlar, eksik, celiski };
+    }
+
+    function iseAlimGruplari(liste) {
+        const grup = durum.iseAlimGrup;
+        const harita = new Map();
+        liste.forEach((k) => {
+            const ad = grup === "kademe" ? kademe(k) : grupDegeri(k, "unvan_pozisyon") || "(ünvan yok)";
+            if (!harita.has(ad)) harita.set(ad, []);
+            harita.get(ad).push(k);
+        });
+        const sira = (ad) => (grup === "kademe" ? KADEME_SIRASI.indexOf(ad) : 0);
+        return [...harita.entries()].map(([ad, kisiler]) => ({ ad, kisiler, kademe: grup === "kademe" ? ad : kademe(kisiler[0]) }))
+            .sort((a, b) => sira(a.ad) - sira(b.ad) || KADEME_SIRASI.indexOf(a.kademe) - KADEME_SIRASI.indexOf(b.kademe) || karsilastir(a.ad, b.ad));
+    }
+
+    const DURUM_RENK = { "Zorunlu (öneri)": "kirmizi", "Temel": "kirmizi", "Tercih": "", "Şart yok": "yesil", "Veri yok": "", "Bilgi": "yesil" };
+
+    function iseAlimProfilHtml(baslik, kisiler) {
+        const p = iseAlimProfili(kisiler);
+        const satir = p.satirlar.map((s) => [s.grup, s.kriter, s.oneri, { t: `${s.destek}/${p.n}`, h: `${s.destek}/${p.n}`, s: "admin-sayi" },
+            etiketHucre(s.durum, DURUM_RENK[s.durum] ?? ""), s.detay || ""]);
+        return `<div class="admin-iseal-profil">
+            ${altBaslik(`${baslik}: işe alım profili`, `${p.n} görüşmeden${p.n === 1 ? "; tek görüşme, kesin kriter için yetersiz" : ""}`)}
+            ${p.eksik.length ? `<p class="admin-mesaj uyari">Veri eksik: ${esc(p.eksik.join(", "))}. Bu kriterler için görüşmeci ya da birim yöneticisiyle netleştirin.</p>` : ""}
+            ${p.celiski.length ? `<p class="admin-mesaj uyari">Görüşler farklı: ${esc(p.celiski.join(", "))}. Yönetici kararı gerekir.</p>` : ""}
+            ${tabloHtml(["Konu", "Kriter", "Öneri", "Destek", "Durum", "Ayrıntı"], satir)}
+        </div>`;
+    }
+
+    function iseAlimAnalizi(liste) {
+        const gruplar = iseAlimGruplari(liste);
+        const kisaListe = (satirlar, fn, sinir = 4) => satirlar.filter(fn).slice(0, sinir).map((s) => s.oneri).join(", ");
+        const basliklar = ["Pozisyon", "Kademe", "Görüşülen", "Asgari eğitim", "Eğitim alanı", "Deneyim", "Belgeler", "Temel yetkinlikler", "Fiziksel efor", "İş başı", "Veri eksiği / çelişki"];
+        const matris = gruplar.map((g) => {
+            const p = iseAlimProfili(g.kisiler);
+            const bul = (kriter) => p.satirlar.find((s) => s.kriter === kriter);
+            const zorunluMu = (s) => s.durum === "Zorunlu (öneri)" || s.durum === "Temel";
+            const uyari = [...p.eksik.map((e) => `${e} yok`), ...p.celiski.map((c) => `${c}: görüşler farklı`)].join("; ");
+            return [
+                { t: g.ad, h: `<button type="button" class="admin-kisi-link" data-iseal-ac="${esc(g.ad)}">${esc(g.ad)}</button>` },
+                g.kademe, { t: String(p.n), h: String(p.n), s: "admin-sayi" },
+                bul("Asgari eğitim düzeyi")?.oneri || "-",
+                kisaListe(p.satirlar, (s) => s.kriter === "Eğitim alanı" && zorunluMu(s)) || kisaListe(p.satirlar, (s) => s.kriter === "Eğitim alanı", 2) || "-",
+                bul("Asgari deneyim süresi")?.oneri || "-",
+                kisaListe(p.satirlar, (s) => s.kriter === "Lisans / sertifika" && zorunluMu(s))
+                    || (kisaListe(p.satirlar, (s) => s.kriter === "Lisans / sertifika" && s.durum === "Tercih", 3) ? `${kisaListe(p.satirlar, (s) => s.kriter === "Lisans / sertifika" && s.durum === "Tercih", 3)} (tercih)` : "-"),
+                kisaListe(p.satirlar, (s) => s.kriter === "Yetkinlik" && zorunluMu(s), 5) || "-",
+                bul("Fiziksel efor")?.oneri || "-",
+                bul("İş başı eğitim süresi")?.oneri || "-",
+                uyari ? { t: uyari, h: `<span class="admin-etiket">${esc(uyari)}</span>` } : "-"
+            ];
+        });
+        const secili = gruplar.find((g) => g.ad === durum.iseAlimSecim) || gruplar[0];
+        durum.iseAlimSecim = secili?.ad || null;
+        return {
+            html: `<div class="admin-tanim-arac">
+                    <div class="admin-cipler">${[["unvan", "Ünvana göre"], ["kademe", "Kademeye göre"]].map(([id, ad]) =>
+                        `<button type="button" class="admin-cip-btn${durum.iseAlimGrup === id ? " secili" : ""}" data-iseal-grup="${id}">${ad}</button>`).join("")}</div>
+                </div>
+                <p class="admin-not">Eğitim, deneyim, sertifika ve yetkinlik cevapları standart kalemlere çevrilir ("etkili iletişim", "güçlü iletişim" → İletişim).
+                    Grubun en az yarısının istediği kriter "Zorunlu (öneri)" / "Temel", daha azının istediği "Tercih" olur. Destek sütunu kaç görüşmede geçtiğini gösterir;
+                    tek görüşmeli ünvanlarda <strong>Kademeye göre</strong> görünüm daha güvenilirdir. Kesin kriter, birim yöneticisinin onayıyla belirlenmelidir.
+                    Ünvan yazımlarını Ad Eşleme sekmesinde birleştirebilirsiniz.</p>
+                ${tabloHtml(basliklar, matris)}
+                ${secili ? iseAlimProfilHtml(secili.ad, secili.kisiler) : ""}`,
+            csv: csvVerisi(basliklar, matris)
+        };
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -2026,7 +2320,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         surec: [{ id: "akis", ad: "Bilgi akışı", fn: akisAnalizi }, { id: "tekrar", ad: "İş tekrarı", fn: tekrarAnalizi }, { id: "onay", ad: "Onay zinciri", fn: onayAnalizi }],
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
-        tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "yetkinlik", ad: "Yetkinlik ve eğitim", fn: yetkinlikAnalizi }]
+        tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi },
+            { id: "yetkinlik", ad: "Yetkinlik ve eğitim", fn: yetkinlikAnalizi }]
     };
 
     function analizSekmesiCiz(sekme, liste) {
@@ -2463,6 +2758,15 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             const alan = $("grupAlan").value;
             durum.filtre[alan] = grup.dataset.grupFiltre === "(boş)" ? "" : grup.dataset.grupFiltre;
             document.querySelector('[data-sekme="kisiler"]').click();
+            return;
+        }
+        const isealGrup = e.target.closest("[data-iseal-grup]");
+        if (isealGrup) { durum.iseAlimGrup = isealGrup.dataset.isealGrup; durum.iseAlimSecim = null; ciz(); return; }
+        const isealAc = e.target.closest("[data-iseal-ac]");
+        if (isealAc) {
+            durum.iseAlimSecim = isealAc.dataset.isealAc;
+            ciz();
+            document.querySelector(".admin-iseal-profil")?.scrollIntoView({ behavior: "smooth", block: "start" });
             return;
         }
         const sozlukAlan = e.target.closest("[data-sozluk-alan]");

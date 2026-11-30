@@ -861,3 +861,11 @@ button.admin-dugum:focus-visible {
     min-width: 44px;
     text-align: right;
 }
+
+/* İşe alım kriterleri */
+.admin-iseal-profil {
+    margin-top: 24px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 100px;
+}
