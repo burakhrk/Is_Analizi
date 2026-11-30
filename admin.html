@@ -80,6 +80,7 @@
                     <button class="admin-sekme" type="button" role="tab" data-sekme="verim" aria-selected="false">Verimlilik</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="tanim" aria-selected="false">Görev Tanımı</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="egitim" aria-selected="false">Eğitim</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="performans" aria-selected="false">Performans</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="kalite" aria-selected="false">Veri Kalitesi</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="sozluk" aria-selected="false">Ad Eşleme</button>
                 </div>
@@ -184,6 +185,14 @@
                     <div class="admin-soru-icerik" data-analiz-icerik="egitim"></div>
                 </section>
 
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="performans">
+                    <div class="panel-header admin-soru-baslik">
+                        <div class="admin-cipler" data-alt-cipler="performans"></div>
+                        <button class="button secondary small" type="button" data-analiz-csv="performans">CSV indir</button>
+                    </div>
+                    <div class="admin-soru-icerik" data-analiz-icerik="performans"></div>
+                </section>
+
                 <section class="panel hidden" role="tabpanel" data-sekme-panel="kalite">
                     <div class="panel-header">
                         <h2>Veri kalitesi</h2>
@@ -241,6 +250,6 @@
     <script src="js/questions.js?v=12"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
-    <script src="js/admin.js?v=25"></script>
+    <script src="js/admin.js?v=27"></script>
 </body>
 </html>

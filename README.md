@@ -84,6 +84,12 @@ liderlik, çapraz eğitim (vekâlet edeni olmayanlar), sistem ve koordinasyon. E
 planı, kişi bazında liste, bölüm × tür tablosu ve iç eğitmen adayları üretir. Form
 kişinin sahip olduğu belge ve eğitimleri sormadığından bunlar öneridir; kişisel
 eğitim kayıtlarıyla karşılaştırılmalıdır.
+**Performans** sekmesi ünvan, kademe ya da kişi için performans standardı taslağı
+önerir: verimlilik (zaman payı en yüksek görevler), kalite (olası hatalar), zamanlılık
+(gönderilen belgeler), uyum (yapılan kontroller), yönetim (bağlı personel) ve güvenlik;
+kişinin yazdığı göstergeler ayrıca listelenir. "Gerçekleşen" sütunu boş bir
+değerlendirme formu olarak Word'e (tek ya da tüm ünvan / kademeler) indirilir.
+"Ölçüm durumu" bölüm bazında performansın ölçülüp ölçülmediğini gösterir.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. **Toplu JSON indir** paneldeki tüm kişileri (filtreler

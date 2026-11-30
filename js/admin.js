@@ -50,7 +50,8 @@
         sozlukAlan: "departman",
         sureEsasi: "olcekli",
         iseAlimGrup: "unvan",
-        iseAlimSecim: null
+        iseAlimSecim: null,
+        perfSecim: null
     };
 
     const $ = (id) => document.getElementById(id);
@@ -2490,6 +2491,204 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // =====================================================================
+    // Performans standartları: formda gösterge sorusu çoğunlukla boş olduğundan
+    // göstergeler görevler, gönderilen belgeler, yapılan kontroller, olası hatalar,
+    // yönetim sorumluluğu ve risklerden önerilir. Hedefler taslaktır.
+    // =====================================================================
+    const PERF_BOYUTLARI = ["Verimlilik", "Kalite", "Zamanlılık", "Uyum ve kontrol", "Yönetim", "Güvenlik", "Beyan edilen"];
+
+    // Görev / gösterge metninde ölçülebilir büyüklük ipuçları
+    const PERF_IPUCLARI = [
+        ["Üretim miktarı (ton / kasa / adet)", ["tonaj", "ton ", "kasa sayi", "kilo", "miktar", "adet"]],
+        ["Verim ve fire oranı", ["verim", "fire", "randiman"]],
+        ["Şikayet ve uygunsuzluk sayısı", ["sikayet", "uygunsuz", "iade"]]
+    ];
+
+    const siklikMetni = (g) => [g.gunluk, g.belirli, g.duzensiz].map((v) => String(v ?? "").trim()).filter(Boolean).join(" / ")
+        .replace(/^(x|X)$/, "Günlük");
+
+    // Kişinin yazdığı göstergeler ("Ölçülmüyor", "yok" gibi cevaplar elenir)
+    const beyanGostergeleri = (c) => listeMaddeleri(String(c.performans_gostergeleri ?? "").replace(/\n/g, ","))
+        .filter((m) => varMi(m) && !/^(olculm|olcum yok|yok|hayir)/.test(siklikNormal(m).trim()));
+
+    const perfOnbellek = new WeakMap();
+    function kisiGostergeleri(k) {
+        if (perfOnbellek.has(k)) return perfOnbellek.get(k);
+        const c = k.cevaplar;
+        const ustAmir = String(c.ust_amir_pozisyonu ?? "").trim() || "üst amir";
+        const liste = [];
+        const ekle = (boyut, gosterge, olcut, siklik, olcen, kaynak) => liste.push({ boyut, gosterge, olcut, siklik, olcen, kaynak });
+
+        // Verimlilik: zaman payı en yüksek 3 görev (adet ve işlem başı süre ölçüt olur)
+        const y = isYuku(k);
+        (c.gorevler || []).map((g, i) => ({ g, s: y.satirlar[i] })).filter(({ g, s }) => varMi(g.gorev) && s?.yuzde != null)
+            .sort((a, b) => b.s.yuzde - a.s.yuzde).slice(0, 3).forEach(({ g, s }) => {
+                const adet = sayiyaCevir(g.adet);
+                const dakika = gorevDakika(g.yuzde);
+                const coklu = !Number.isNaN(adet) && adet > 1;
+                const olcut = [coklu ? `${dk(adet)} adet` : "", !Number.isNaN(dakika) ? `${coklu ? "işlem başı" : "süre"} ~${dk(dakika)} dk` : "", "eksiksiz ve zamanında"]
+                    .filter(Boolean).join("; ");
+                ekle("Verimlilik", `Ana görev: ${metinKisalt(String(g.gorev).trim(), 90)}`, olcut, siklikMetni(g) || "-", ustAmir, `2.1 görev (zaman payı ${yuzdeMetni(s.yuzde)})`);
+            });
+        const gorevMetni = metinNormal(`${(c.gorevler || []).map((g) => g.gorev).join(" ")} ${c.ciktilar || ""}`);
+        PERF_IPUCLARI.forEach(([ad, kokler]) => {
+            if (iceriyor(gorevMetni, kokler).length) ekle("Verimlilik", ad, "dönemsel hedefle karşılaştırılır", "Aylık", ustAmir, "görev / çıktı metni");
+        });
+
+        // Kalite: olası hatalar
+        (c.olasi_hatalar || []).filter((r) => varMi(r.hata)).forEach((r) => {
+            const eden = FARK_EDEN.filter(([id]) => isaretli(r[id])).map(([, ad]) => ad);
+            const disi = isaretli(r.disi);
+            ekle("Kalite", `Hata sayısı: ${metinKisalt(String(r.hata).trim(), 80)}`, disi ? "hedef 0; kurum dışına yansıyan her hata kayda alınır" : "hedef 0; tekrarında düzeltici faaliyet",
+                "Aylık", eden.filter((e) => e !== "Kendisi").join(", ") || ustAmir, "4.7.1 olası hata");
+        });
+
+        // Zamanlılık: gönderilen belge ve raporlar
+        (c.giden_belgeler || []).filter((r) => varMi(r.belge)).forEach((r) => {
+            const yer = birimAdi(r.yer_amac);
+            ekle("Zamanlılık", `${metinKisalt(String(r.belge).trim(), 70)} zamanında iletimi`, "%100 zamanında ve eksiksiz",
+                String(r.siklik ?? "").trim() || "-", yer || ustAmir, "3.1.2 giden belge");
+        });
+
+        // Uyum ve kontrol: kişinin yaptığı kontroller
+        const kontrolEden = (c.kontrol_tablosu || []).map((r) => String(r.kontrol ?? "").trim()).find((v) => varMi(v) && v !== "X" && v.toLowerCase() !== "x");
+        (c.is_kontrolleri || []).filter((r) => varMi(r.tur)).forEach((r) => {
+            ekle("Uyum ve kontrol", `Kontrol uygulama: ${metinKisalt(String(r.tur).trim(), 80)}`, "tanımlı sıklıkta yapılıp kayda alınma oranı %100",
+                String(r.siklik ?? "").trim() || "-", kontrolEden || ustAmir, "3.2 kontrol");
+        });
+
+        // Yönetim
+        const bagli = (sayiyaCevir(c.dogrudan_sayi) || 0) + (sayiyaCevir(c.dolayli_sayi) || 0);
+        if (c.liderlik_var === "Evet" || bagli > 0) {
+            ekle("Yönetim", "Ekip devamsızlık oranı", "dönemsel hedefin altında (PDKS kaydı)", "Aylık", ustAmir, "9. liderlik");
+            ekle("Yönetim", "Ekip hedef gerçekleşme / verimi", "birim hedefine göre", "Aylık", ustAmir, "9. liderlik");
+            ekle("Yönetim", "Ekip eğitim ve oryantasyon tamamlama", "planlanan eğitimlerin %100'ü", "Üç aylık", "İnsan Kaynakları", "9. liderlik");
+        }
+
+        // Güvenlik
+        const sahada = (c.ortamlar || []).some((o) => ["atolye", "depo", "dis", "lab"].includes(o));
+        if (sahada || RISK_SEVIYE.includes(c.risk_kaza_siddet)) {
+            ekle("Güvenlik", "İş kazası ve ramak kala sayısı", "hedef 0; her olay kayda alınır", "Aylık", "İSG birimi", "4.6 risk / ortam");
+            ekle("Güvenlik", "KKD ve hijyen kurallarına uyum", "saha denetiminde uygunsuzluk 0", "Haftalık", "İSG / Kalite", "4.6 ortam koşulları");
+        }
+
+        // Kişinin kendi beyan ettiği göstergeler
+        beyanGostergeleri(c).forEach((m) => {
+            ekle("Beyan edilen", m.trim(), varMi(c.mevcut_performans) ? `mevcut: ${metinKisalt(String(c.mevcut_performans).trim(), 60)}` : "hedef belirlenmeli", "-", ustAmir, "2.8.2 gösterge");
+        });
+
+        perfOnbellek.set(k, liste);
+        return liste;
+    }
+
+    // Grup: benzer göstergeler birleşir (aynı boyutta, kelime benzerliği >= 0,6), destek sayılır
+    function grupGostergeleri(kisiler) {
+        const gruplar = [];
+        kisiler.forEach((k) => kisiGostergeleri(k).forEach((g) => {
+            const kume = kelimeKumesi(g.gosterge);
+            let m = gruplar.find((x) => x.boyut === g.boyut && (x.anahtar === kucuk(g.gosterge) || benzerlik(x.kume, kume) >= 0.6));
+            if (!m) { m = { ...g, anahtar: kucuk(g.gosterge), kume, kisiler: new Set(), sikliklar: new Map(), olcenler: new Map() }; gruplar.push(m); }
+            m.kisiler.add(k.id);
+            if (g.siklik && g.siklik !== "-") m.sikliklar.set(g.siklik, (m.sikliklar.get(g.siklik) || 0) + 1);
+            if (g.olcen) m.olcenler.set(g.olcen, (m.olcenler.get(g.olcen) || 0) + 1);
+        }));
+        const enCok = (harita, varsayilan) => [...harita.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || varsayilan;
+        return gruplar.map((m) => ({ ...m, destek: m.kisiler.size, siklik: enCok(m.sikliklar, m.siklik), olcen: enCok(m.olcenler, m.olcen) }))
+            .sort((a, b) => PERF_BOYUTLARI.indexOf(a.boyut) - PERF_BOYUTLARI.indexOf(b.boyut) || b.destek - a.destek);
+    }
+
+    // Boyut başına en çok desteklenen göstergeler (kişi seçiminde hepsi)
+    function standartSatirlari(secim) {
+        const tek = secim.kisiler.length === 1;
+        const sayac = {};
+        return grupGostergeleri(secim.kisiler).filter((g) => {
+            sayac[g.boyut] = (sayac[g.boyut] || 0) + 1;
+            return tek || sayac[g.boyut] <= (g.boyut === "Kalite" || g.boyut === "Verimlilik" ? 6 : 4);
+        });
+    }
+
+    function performansBelgeHtml(secim, kimlik = true) {
+        const n = secim.kisiler.length;
+        const satirlar = standartSatirlari(secim);
+        const olcen = PERF_BOYUTLARI.filter((b) => satirlar.some((s) => s.boyut === b));
+        return `<article class="admin-tanim"${kimlik ? ' id="perfBelge"' : ""}>
+            <h2>Performans Standartları: ${esc(secim.baslik)}</h2>
+            <p class="admin-not">${n === 1 ? `${esc(secim.kisiler[0].ad)} ile yapılan görüşmeden` : `${n} görüşmeden birleştirildi`} · hedefler taslaktır; birim yöneticisiyle
+                kesinleştirilmeli ve gerçekleşen değerler dönem sonunda doldurulmalıdır.</p>
+            ${olcen.map((b) => `<h3>${esc(b)}</h3>
+                <table class="admin-tanim-tablo"><thead><tr><th>Gösterge</th><th>Ölçüt / hedef önerisi</th><th>Sıklık</th><th>Ölçen</th>${n > 1 ? "<th>Destek</th>" : ""}<th>Gerçekleşen</th></tr></thead><tbody>
+                ${satirlar.filter((s) => s.boyut === b).map((s) => `<tr><td>${esc(s.gosterge)}</td><td>${esc(s.olcut)}</td><td>${esc(s.siklik)}</td><td>${esc(s.olcen)}</td>
+                    ${n > 1 ? `<td class="admin-sayi">${s.destek}/${n}</td>` : ""}<td></td></tr>`).join("")}
+                </tbody></table>`).join("") || `<p class="admin-not">Gösterge üretilecek veri yok.</p>`}
+        </article>`;
+    }
+
+    function perfStandartAnalizi(liste) {
+        const secenekler = tanimSecenekleri(liste);
+        const secim = secenekler.find((s) => s.id === durum.perfSecim) || secenekler.find((s) => s.id.startsWith("d:")) || secenekler[0];
+        durum.perfSecim = secim.id;
+        const satirlar = standartSatirlari(secim);
+        const basliklar = ["Boyut", "Gösterge", "Ölçüt / hedef önerisi", "Sıklık", "Ölçen", "Destek", "Kaynak"];
+        const tablo = satirlar.map((s) => [s.boyut, s.gosterge, s.olcut, s.siklik, s.olcen,
+            { t: `${s.destek}/${secim.kisiler.length}`, h: `${s.destek}/${secim.kisiler.length}`, s: "admin-sayi" }, s.kaynak]);
+        return {
+            html: `<div class="admin-tanim-arac">
+                    <select class="input" data-perf-sec aria-label="Performans standardı için ünvan, kademe ya da kişi seçin">${secenekler.map((s) =>
+                        `<option value="${esc(s.id)}" ${s.id === secim.id ? "selected" : ""}>${esc(s.ad)}</option>`).join("")}</select>
+                    <button type="button" class="button secondary small" data-perf-word>Değerlendirme formu (Word)</button>
+                    <button type="button" class="button ghost small" data-perf-toplu="u">Tüm ünvanlar (Word)</button>
+                    <button type="button" class="button ghost small" data-perf-toplu="d">Tüm kademeler (Word)</button>
+                </div>
+                <p class="admin-not">Göstergeler; zaman payı en yüksek görevlerden (verimlilik), olası hatalardan (kalite), gönderilen belgelerden (zamanlılık), yapılan kontrollerden
+                    (uyum), bağlı personelden (yönetim) ve çalışma ortamından (güvenlik) önerilir; kişinin kendi yazdığı göstergeler ayrıca gösterilir. "Ölçen", hatayı fark eden
+                    taraf, belgenin gittiği birim ya da üst amirdir. Word formunda "Gerçekleşen" sütunu dönem değerlendirmesi için boş bırakılır.</p>
+                ${performansBelgeHtml(secim)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function perfDurumAnalizi(liste) {
+        const ham = (k) => String(k.cevaplar.performans_olcum ?? "").trim() || "(boş)";
+        const sayi = (fn) => liste.filter(fn).length;
+        const bolumler = new Map();
+        liste.forEach((k) => { const b = alanDegeri(k, "bolum") || "(bölüm yok)"; if (!bolumler.has(b)) bolumler.set(b, []); bolumler.get(b).push(k); });
+        const basliklar = ["Bölüm", "Kişi", "Ölçülüyor", "Kısmen", "Ölçülmüyor", "Cevapsız", "Beyan edilen göstergeler", "Önerilen gösterge (kişi başı ort.)"];
+        const tablo = [...bolumler.entries()].sort((a, b) => b[1].length - a[1].length).map(([b, ks]) => {
+            const say = (d) => ks.filter((k) => ham(k) === d).length;
+            const beyan = enSik(ks.flatMap((k) => beyanGostergeleri(k.cevaplar)));
+            const ort = ks.reduce((t, k) => t + kisiGostergeleri(k).length, 0) / ks.length;
+            return [b, { t: String(ks.length), h: String(ks.length), s: "admin-sayi" }, ...["Evet", "Kısmen", "Hayır", "(boş)"].map((d) => ({ t: String(say(d)), h: say(d) ? String(say(d)) : "-", s: "admin-sayi" })),
+                beyan.join(", ") || "-", { t: ort.toFixed(1), h: ort.toFixed(1).replace(".", ","), s: "admin-sayi" }];
+        });
+        const gosterge = sayi((k) => beyanGostergeleri(k.cevaplar).length > 0);
+        return {
+            html: `<div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${sayi((k) => ham(k) === "Hayır")}</strong> kişi faaliyet sonuçlarının ölçülmediğini,
+                    <strong>${sayi((k) => ham(k) === "Evet")}</strong> kişi ölçüldüğünü, <strong>${sayi((k) => ham(k) === "Kısmen")}</strong> kişi kısmen ölçüldüğünü söylüyor;
+                    yalnızca <strong>${gosterge}</strong> kişi bir gösterge yazmış. Performans standartları bu nedenle büyük ölçüde diğer cevaplardan önerilir.</div>
+                ${tabloHtml(basliklar, tablo)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function perfWordIndir() {
+        const belge = document.getElementById("perfBelge");
+        if (!belge) return;
+        const ad = siklikNormal(belge.querySelector("h2")?.textContent.replace("Performans Standartları:", "") || "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        wordBelgesiIndir(belge.innerHTML, `performans-standartlari-${ad || "taslak"}.doc`, "Performans Standartları");
+    }
+
+    function perfTopluWordIndir(tur) {
+        const secenekler = tanimSecenekleri(filtreliKayitlar()).filter((s) => s.id.startsWith(`${tur}:`));
+        if (!secenekler.length) return;
+        const kapak = `<h1>Performans Standartları (${tur === "u" ? "ünvan" : "kademe"} bazında)</h1>
+            <p class="admin-not">${bugun()} · ${secenekler.length} ${tur === "u" ? "ünvan" : "kademe"} · görüşmelerden üretilmiş taslaktır; hedefler birim yöneticileriyle kesinleştirilmelidir.</p>
+            <ol>${secenekler.map((s) => `<li>${esc(s.baslik)} (${s.kisiler.length} görüşme)</li>`).join("")}</ol>`;
+        const govde = [kapak, ...secenekler.map((s) => performansBelgeHtml(s, false))].join(`<br clear="all" style="page-break-before:always">`);
+        wordBelgesiIndir(govde, `performans-standartlari-${tur === "u" ? "unvan" : "kademe"}-${secenekler.length}-${bugun()}.doc`, "Performans Standartları");
+        mesajGoster(`${secenekler.length} ${tur === "u" ? "ünvanın" : "kademenin"} performans standardı tek Word dosyasına indirildi (filtreler uygulandı).`);
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -2616,6 +2815,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
         tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi }],
+        performans: [{ id: "standart", ad: "Standart taslağı", fn: perfStandartAnalizi }, { id: "durum", ad: "Ölçüm durumu", fn: perfDurumAnalizi }],
         egitim: [{ id: "plan", ad: "Eğitim planı", fn: egitimPlaniAnalizi }, { id: "kisi", ad: "Kişi bazında", fn: egitimKisiAnalizi },
             { id: "hata", ad: "Hatalardan çıkan konular", fn: egitimHataAnalizi }, { id: "uyum", ad: "Uyum ve iç eğitmenler", fn: egitimUyumAnalizi }]
     };
@@ -3090,6 +3290,9 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return;
         }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
+        if (e.target.closest("[data-perf-word]")) { perfWordIndir(); return; }
+        const perfToplu = e.target.closest("[data-perf-toplu]");
+        if (perfToplu) { perfTopluWordIndir(perfToplu.dataset.perfToplu); return; }
         const toplu = e.target.closest("[data-tanim-toplu]");
         if (toplu) { tanimTopluWordIndir(toplu.dataset.tanimToplu); return; }
         if (e.target.closest("[data-tanim-yazdir]")) { tanimYazdir(); return; }
@@ -3101,6 +3304,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     $("gorevGrupla").addEventListener("change", (e) => { durum.gorevGrupla = e.target.checked; ciz(); });
     document.querySelector("main").addEventListener("change", (e) => {
         if (e.target.matches("[data-tanim-sec]")) { durum.tanimSecim = e.target.value; ciz(); }
+        if (e.target.matches("[data-perf-sec]")) { durum.perfSecim = e.target.value; ciz(); }
         const sozlukGirdi = e.target.closest("[data-sozluk-anahtar]");
         if (sozlukGirdi) {
             sozlukAyarla(durum.sozlukAlan, sozlukGirdi.dataset.sozlukAnahtar, sozlukGirdi.value);
