@@ -82,6 +82,7 @@
                     <button class="admin-sekme" type="button" role="tab" data-sekme="egitim" aria-selected="false">Eğitim</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="performans" aria-selected="false">Performans</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="isanaliz" aria-selected="false">İşin Analizi (5)</button>
+                    <button class="admin-sekme" type="button" role="tab" data-sekme="kosul" aria-selected="false">Çalışma Koşulları</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="iklim" aria-selected="false">Çalışma İklimi</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="kalite" aria-selected="false">Veri Kalitesi</button>
                     <button class="admin-sekme" type="button" role="tab" data-sekme="sozluk" aria-selected="false">Ad Eşleme</button>
@@ -203,6 +204,14 @@
                     <div class="admin-soru-icerik" data-analiz-icerik="isanaliz"></div>
                 </section>
 
+                <section class="panel hidden" role="tabpanel" data-sekme-panel="kosul">
+                    <div class="panel-header admin-soru-baslik">
+                        <div class="admin-cipler" data-alt-cipler="kosul"></div>
+                        <button class="button secondary small" type="button" data-analiz-csv="kosul">CSV indir</button>
+                    </div>
+                    <div class="admin-soru-icerik" data-analiz-icerik="kosul"></div>
+                </section>
+
                 <section class="panel hidden" role="tabpanel" data-sekme-panel="iklim">
                     <div class="panel-header admin-soru-baslik">
                         <div class="admin-cipler" data-alt-cipler="iklim"></div>
@@ -268,6 +277,6 @@
     <script src="js/questions.js?v=12"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
-    <script src="js/admin.js?v=31"></script>
+    <script src="js/admin.js?v=33"></script>
 </body>
 </html>

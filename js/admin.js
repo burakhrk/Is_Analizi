@@ -3059,6 +3059,226 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // =====================================================================
+    // Olumsuz çalışma koşulları: risk (şiddet x sıklık), ortam koşulları,
+    // fiziksel yük, mesai ve nöbet, somut iyileştirme talepleri.
+    // =====================================================================
+    const RISK_PUAN = { "Yok": 0, "Düşük": 1, "Orta": 2, "Yüksek": 3 };
+    const riskSkoru = (siddet, siklik) => (siddet in RISK_PUAN && siklik in RISK_PUAN ? RISK_PUAN[siddet] * RISK_PUAN[siklik] : null);
+    const riskSinifi = (skor) => (skor == null ? "-" : skor >= 6 ? "Yüksek" : skor >= 3 ? "Orta" : skor >= 1 ? "Düşük" : "Yok");
+    const riskHucre = (skor) => (skor == null ? "-" : etiketHucre(`${riskSinifi(skor)} (${skor})`, skor >= 6 ? "kirmizi" : skor >= 3 ? "" : "yesil"));
+
+    // Fazla mesai -> aylık saat: "Ayda 6-8 saat" = 7, "Hafta 2 kere 4 saat" = 32, "3 ayda 1, 7.5 saat" = 2,5
+    function fazlaMesaiSaat(metin) {
+        const n = siklikNormal(metin).trim();
+        if (!n || anlamsizMi(metin)) return null;
+        if (/^(yok|hayir|fazla mesai yok|olmuyor)/.test(n)) return 0;
+        const sayi = (t) => parseFloat(String(t).replace(",", "."));
+        const saat = n.match(/(\d+(?:[.,]\d+)?)\s*(?:-\s*(\d+(?:[.,]\d+)?))?\s*saat/);
+        if (!saat) return null;
+        let h = saat[2] ? (sayi(saat[1]) + sayi(saat[2])) / 2 : sayi(saat[1]);
+        const haftada = n.match(/hafta(?:da|lik)?\s*(\d+)?\s*(?:kere|kez|,)?/);
+        const nAyda = n.match(/(\d+)\s*ayda/);
+        if (nAyda) h /= sayi(nAyda[1]);
+        else if (haftada && !/ay(da|lik)/.test(n)) h *= 4 * (haftada[1] && haftada[1] !== saat[1] ? sayi(haftada[1]) : 1);
+        return h;
+    }
+
+    // Nöbet -> ayda kaç gün: "3 ayda 1 pazar" = 0,33; "6 haftada 1" = 0,67
+    function nobetGun(metin) {
+        const n = siklikNormal(metin).trim();
+        if (!n || anlamsizMi(metin)) return null;
+        if (/^(yok|hayir|henuz)/.test(n)) return 0;
+        const c = siklikAylikCarpan(n, 26);
+        return c == null ? null : Math.min(c, 8);
+    }
+
+    const KOSUL_KATEGORILERI = [
+        ["Kaza ve güvenlik riski", ["kaza", "tehlike", "kayma", "kaygan", "dusme", "kesik", "yaralan", "carp", "onunu gorme"]],
+        ["Fiziksel alan ve altyapı", ["alan", "dar ", "depo", "fayans", "zemin", "raf", "ofis kucuk", "kalabalik", "yer yetersiz", "rampa", "demir ayak", "sikisik"]],
+        ["Isı, soğuk, nem, havalandırma ve ışık", ["soguk", "sicak", "havalandirma", "isik", "aydinlatma", "nem", "koku", "buz odasi"]],
+        ["Gürültü", ["gurultu", "sesi", "ses "]],
+        ["Kimyasal maruziyet", ["kimyasal", "klor", "deterjan"]],
+        ["Ekipman, KKD ve kıyafet", ["ekipman", "kkd", "eldiven", "kiyafet", "cizme", "bicak", "handlift", "transpalet", "makine", "cihaz", "fotograf makine", "strec", "bant", "sandalye", "bulasik"]],
+        ["Ergonomi ve taşıma yükü", ["tasi", "kucak", "kaldir", "ayakta", "ergonomi", "egil", "agir", "palet cek", "omuz", "git gel"]],
+        ["Dinlenme, su, yemek ve soyunma", ["mola", "yemek", "su ic", "cay", "soyunma", "dolap", "lavabo", "tuvalet", "icecek", "otomat", "musluk"]],
+        ["Çalışma süresi, mesai ve nöbet", ["mesai", "nobet", "pazar", "tatil", "izin kullan", "fazla calis", "sabaha kadar", "yorgun"]]
+    ];
+    const KOSUL_KAYNAKLARI = [
+        ["metin", "faktor_diger_aciklama", "4.6.1 Diğer faktör"], ["metin", "oturma_duzeni", "4.6 Oturma düzeni"], ["metin", "birim_oneriler", "4.7.2 Birim önerileri"],
+        ["metin", "aciklama_yararli", "4.9 Açıklamalar"], ["metin", "iyilestirme_engelleri", "5.12 Engeller"], ["metin", "verimlilik_onerileri", "5.10 Öneriler"],
+        ["tablo", "yeni_hizmetler", "5.3 Yeni hizmet", ["hizmet", "neden"]], ["tablo", "zor_yanlar", "11. Zor yanlar", ["konu", "neden"]]
+    ];
+    // Oturma düzeni yalnızca olumsuz cevapsa iyileştirme maddesidir
+    const oturmaSorunlu = (m) => {
+        const n = siklikNormal(m).trim();
+        return /hayir|kolaylastirmiyor|dar|yetersiz|elverisli degil|yok|kalabalik|sikisik/.test(n) && !/^(sikinti yok|evet|iyi|uygun)/.test(n);
+    };
+
+    const kosulOnbellek = new WeakMap();
+    function kisiKosullari(k) {
+        if (kosulOnbellek.has(k)) return kosulOnbellek.get(k);
+        const c = k.cevaplar;
+        const kaza = riskSkoru(c.risk_kaza_siddet, c.risk_kaza_siklik);
+        const meslek = isaretli(c.risk_meslek_var) || c.risk_meslek_siddet ? riskSkoru(c.risk_meslek_siddet, c.risk_meslek_siklik) : null;
+        const faktorSoru = SORULAR.find((s) => s.id === "ortam_faktor");
+        const faktorler = [...new Set((c.ortam_faktor || []).map((x) => String(x).split(":")[1]).filter((f) => f && f !== "diger"))]
+            .map((f) => faktorSoru?.secenekler.find((o) => o.deger === f)?.etiket || f);
+        const maddelerListe = [];
+        KOSUL_KAYNAKLARI.forEach(([tur, alan, kaynak, sutunlar]) => {
+            const parcalar = tur === "metin" ? maddeler(c[alan]) : tabloSatirlari(c, alan, sutunlar[0]).map((r) => sutunlar.map((s) => String(r[s] ?? "").trim()).filter((x) => varMi(x)).join(" — "));
+            parcalar.filter((m) => varMi(m) && !YOK_DEGER.test(m) && (alan !== "oturma_duzeni" || oturmaSorunlu(m))).forEach((m) => {
+                const n = metinNormal(m);
+                const kategoriler = KOSUL_KATEGORILERI.filter(([, kok]) => iceriyor(n, kok).length).map(([ad]) => ad);
+                if (!kategoriler.length && alan !== "faktor_diger_aciklama" && alan !== "oturma_duzeni") return;
+                const yuksek = kategoriler.includes("Kaza ve güvenlik riski") || (kaza ?? 0) >= 6;
+                maddelerListe.push({ kaynak, metin: m, kategoriler: kategoriler.length ? kategoriler : ["Fiziksel alan ve altyapı"], oncelik: yuksek ? 2 : 1 });
+            });
+        });
+        const sonuc = {
+            kaza, meslek, trafik: isaretli(c.risk_trafik_var) ? riskSkoru(c.risk_trafik_siddet, c.risk_trafik_siklik) : null,
+            faktorler, ortamlar: c.ortamlar || [],
+            fiziksel: (() => { const f = sayiyaCevir(c.caba_fiziksel_yuzde); return Number.isNaN(f) ? null : f; })(),
+            mesai: fazlaMesaiSaat(c.fazla_mesai), nobet: nobetGun(c.nobet), altiGun: String(c.haftalik_gun ?? "").trim() === "6",
+            maddeler: maddelerListe
+        };
+        kosulOnbellek.set(k, sonuc);
+        return sonuc;
+    }
+
+    const ort = (dizi) => { const d = dizi.filter((x) => x != null && !Number.isNaN(x)); return d.length ? d.reduce((a, b) => a + b, 0) / d.length : null; };
+    const ondalik = (n, basamak = 1) => (n == null ? { t: "", h: "-", s: "admin-sayi" } : { t: n.toFixed(basamak), h: n.toFixed(basamak).replace(".", ","), s: "admin-sayi" });
+
+    function kosulOzet(liste) {
+        const basliklar = ["Bölüm", "Kişi", "En yüksek iş kazası riski", "Meslek hastalığı riski yüksek", "Başlıca ortam koşulları", "Fiziksel efor (ort. %)", "Fazla mesai (saat/ay)",
+            "Nöbet (gün/ay)", "Kapasite doluluğu (ort.)", "Memnuniyet", "İklim işareti olan", "İyileştirme maddesi"];
+        const tablo = bolumGruplari(liste).map(([b, ks]) => {
+            const x = ks.map(kisiKosullari);
+            const enYuksek = Math.max(-1, ...x.map((y) => y.kaza ?? -1));
+            const fak = new Map();
+            x.forEach((y) => y.faktorler.forEach((f) => fak.set(f, (fak.get(f) || 0) + 1)));
+            const yuk = ks.map((k) => isYuku(k)).filter((y) => y.hesaplanan).map((y) => y.oran * 100);
+            return [`${b}`, sayiHucresi(ks.length), enYuksek >= 0 ? riskHucre(enYuksek) : "-", sayiHucresi(x.filter((y) => (y.meslek ?? 0) >= 6).length),
+                [...fak.entries()].sort((a, c) => c[1] - a[1]).slice(0, 3).map(([f, n]) => `${f} %${Math.round((n / ks.length) * 100)}`).join(", ") || "-",
+                ondalik(ort(x.map((y) => y.fiziksel)), 0), ondalik(ort(x.map((y) => y.mesai))), ondalik(ort(x.map((y) => y.nobet)), 2),
+                { t: yuk.length ? String(Math.round(ort(yuk))) : "", h: yuk.length ? `%${Math.round(ort(yuk))}` : "-", s: "admin-sayi" },
+                ondalik(ort(ks.map((k) => parseFloat(k.cevaplar.memnuniyet)))), sayiHucresi(ks.filter((k) => iklimIsaretleri(k).kategoriler.length).length),
+                sayiHucresi(x.reduce((t, y) => t + y.maddeler.length, 0))];
+        });
+        const hepsi = liste.map(kisiKosullari);
+        return {
+            html: `<div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${hepsi.filter((y) => (y.kaza ?? 0) >= 6).length}</strong> kişide iş kazası, <strong>${hepsi.filter((y) => (y.meslek ?? 0) >= 6).length}</strong>
+                    kişide meslek hastalığı riski yüksek (şiddet × sıklık ≥ 6). En sık ortam koşulları: ${(() => {
+                        const m = new Map(); hepsi.forEach((y) => y.faktorler.forEach((f) => m.set(f, (m.get(f) || 0) + 1)));
+                        return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, n]) => `${esc(f)} (${n})`).join(", ");
+                    })()}. Ortalama fazla mesai ayda ${(ort(hepsi.map((y) => y.mesai)) ?? 0).toFixed(1).replace(".", ",")} saat.</div>
+                <p class="admin-not">Risk skoru = şiddet × sıklık (Düşük 1, Orta 2, Yüksek 3): 6–9 yüksek, 3–4 orta. Kapasite doluluğu düzeltilmiş beyana göredir (İş Yükü sekmesi).
+                    İklim işaretleri Çalışma İklimi sekmesindendir. Fazla mesai ve nöbet serbest metinden okunur; okunamayan cevaplar ortalamaya girmez.</p>
+                ${tabloHtml(basliklar, tablo)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function kosulRiskMatrisi(liste) {
+        const seviye = ["Yüksek", "Orta", "Düşük"];
+        const matris = (siddetAlan, siklikAlan, filtre = () => true) => seviye.map((sd) => [sd, ...[...seviye].reverse().map((sk) => {
+            const n = liste.filter((k) => filtre(k) && k.cevaplar[siddetAlan] === sd && k.cevaplar[siklikAlan] === sk).length;
+            const skor = RISK_PUAN[sd] * RISK_PUAN[sk];
+            return { t: String(n), h: n ? String(n) : "-", s: "admin-sayi", st: n ? `background: rgba(37, 99, 235, ${(0.08 + (skor / 9) * 0.5).toFixed(2)})` : "" };
+        })]);
+        const bas = ["Şiddet / Sıklık", "Düşük", "Orta", "Yüksek"];
+        const yuksek = liste.map((k) => ({ k, x: kisiKosullari(k) })).filter(({ x }) => (x.kaza ?? 0) >= 6 || (x.meslek ?? 0) >= 6)
+            .sort((a, b) => Math.max(b.x.kaza ?? 0, b.x.meslek ?? 0) - Math.max(a.x.kaza ?? 0, a.x.meslek ?? 0));
+        const basliklar = ["Kişi", "Ünvan", "Bölüm", "İş kazası", "Meslek hastalığı", "Ortam koşulları", "Fiziksel efor"];
+        const tablo = yuksek.map(({ k, x }) => [kisiHucre(k), alanDegeri(k, "unvan_pozisyon") || "-", alanDegeri(k, "bolum") || "-", riskHucre(x.kaza), riskHucre(x.meslek),
+            x.faktorler.join(", ") || "-", x.fiziksel == null ? "-" : `%${x.fiziksel}`]);
+        return {
+            html: `<div class="admin-iki-sutun">
+                    <div>${altBaslik("İş kazası riski", "kişi sayısı")}${tabloHtml(bas, matris("risk_kaza_siddet", "risk_kaza_siklik"))}</div>
+                    <div>${altBaslik("Meslek hastalığı riski", "riski var diyenler")}${tabloHtml(bas, matris("risk_meslek_siddet", "risk_meslek_siklik", (k) => isaretli(k.cevaplar.risk_meslek_var) || !!k.cevaplar.risk_meslek_siddet))}</div>
+                </div>
+                <p class="admin-not">Koyu hücreler yüksek risk bölgesidir (şiddet × sıklık). Değerlendirme çalışanın beyanıdır; İSG uzmanının risk değerlendirmesiyle karşılaştırılmalıdır.</p>
+                ${altBaslik("Yüksek riskli çalışanlar", `${yuksek.length} kişi`)}${tabloHtml(basliklar, tablo, "Yüksek riskli çalışan yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function kosulOrtam(liste) {
+        const ortamSoru = SORULAR.find((s) => s.id === "ortamlar");
+        const faktorSoru = SORULAR.find((s) => s.id === "ortam_faktor");
+        const ortamlar = (ortamSoru?.secenekler || []).filter((o) => liste.some((k) => (k.cevaplar.ortamlar || []).includes(o.deger)));
+        const faktorler = (faktorSoru?.secenekler || []).filter((f) => f.deger !== "diger");
+        const matris = faktorler.map((f) => [f.etiket, ...ortamlar.map((o) => {
+            const n = liste.filter((k) => (k.cevaplar.ortam_faktor || []).includes(`${o.deger}:${f.deger}`)).length;
+            const toplam = liste.filter((k) => (k.cevaplar.ortamlar || []).includes(o.deger)).length;
+            return { ...isiHucre(n && toplam ? (n / toplam) * 100 : null), t: String(n), h: n ? `${n}/${toplam}` : "-" };
+        })]).filter((r) => r.slice(1).some((h) => h.t !== "0"));
+        const bolum = bolumGruplari(liste).map(([b, ks]) => [`${b} (${ks.length})`, ...faktorler.map((f) => {
+            const n = ks.filter((k) => kisiKosullari(k).faktorler.includes(f.etiket)).length;
+            return { ...isiHucre(n ? (n / ks.length) * 100 : null), t: String(n), h: n ? String(n) : "-" };
+        })]);
+        const aciklamalar = liste.flatMap((k) => [["faktor_diger_aciklama", "Diğer faktör"], ["ortam_diger_aciklama", "Diğer ortam"], ["oturma_duzeni", "Oturma düzeni"]]
+            .map(([alan, ad]) => ({ k, ad, metin: String(k.cevaplar[alan] ?? "").trim() }))
+            .filter((x) => varMi(x.metin) && !YOK_DEGER.test(x.metin) && (x.ad !== "Oturma düzeni" || oturmaSorunlu(x.metin))));
+        const basliklar = ["Faktör", ...ortamlar.map((o) => o.etiket)];
+        return {
+            html: `<p class="admin-not">Hücre: o ortamda çalışıp faktörü işaretleyen / o ortamda çalışan kişi. Koyu = ortamdakilerin büyük kısmı.</p>
+                ${tabloHtml(basliklar, matris)}
+                ${altBaslik("Bölüm ve faktör", "faktörü işaretleyen kişi; koyu = bölümün büyük kısmı")}${tabloHtml(["Bölüm", ...faktorler.map((f) => f.etiket)], bolum)}
+                ${altBaslik("Açıklamalar ve oturma düzeni sorunları")}
+                ${tabloHtml(["Kişi", "Bölüm", "Konu", "Açıklama"], aciklamalar.map((x) => [kisiHucre(x.k), alanDegeri(x.k, "bolum") || "-", x.ad, x.metin]), "Açıklama yok.")}`,
+            csv: csvVerisi(basliklar, matris)
+        };
+    }
+
+    function kosulSure(liste) {
+        const satirlar = siraliKisiler(liste).map((k) => ({ k, x: kisiKosullari(k), y: isYuku(k) }));
+        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Haftalık gün", "Fazla mesai (cevap)", "Fazla mesai (saat/ay)", "Nöbet (cevap)", "Nöbet (gün/ay)", "Fiziksel efor", "Kapasite doluluğu", "Uyarı"];
+        const tablo = satirlar.map(({ k, x, y }) => {
+            const uyari = [];
+            if ((x.mesai ?? 0) >= 20) uyari.push("fazla mesai yüksek");
+            if (x.altiGun && (x.nobet ?? 0) >= 1) uyari.push("6 gün + ayda 1+ nöbet");
+            if ((x.fiziksel ?? 0) >= 70 && (x.kaza ?? 0) >= 4) uyari.push("yüksek fiziksel efor ve kaza riski");
+            if (y.hesaplanan && y.oran > 1.5) uyari.push("iş yükü beyanı kapasiteyi aşıyor");
+            return [kisiHucre(k), alanDegeri(k, "unvan_pozisyon") || "-", alanDegeri(k, "bolum") || "-", String(k.cevaplar.haftalik_gun ?? "").trim() || "-",
+                metinKisalt(String(k.cevaplar.fazla_mesai ?? "").trim() || "-", 40), ondalik(x.mesai), metinKisalt(String(k.cevaplar.nobet ?? "").trim() || "-", 40), ondalik(x.nobet, 2),
+                x.fiziksel == null ? "-" : `%${x.fiziksel}`, y.hesaplanan ? dolulukHucre(y.oran) : "-",
+                uyari.length ? { t: uyari.join(", "), h: uyari.map((u) => etiketHucre(u, "kirmizi").h).join(" ") } : "-"];
+        }).sort((a, b) => (b[10] === "-" ? 0 : 1) - (a[10] === "-" ? 0 : 1));
+        const mesaiOkunamayan = satirlar.filter(({ k, x }) => varMi(k.cevaplar.fazla_mesai) && x.mesai == null).length;
+        return {
+            html: `<p class="admin-not">Fazla mesai aylık saate ("Hafta 2 kere 4 saat" = 32, "3 ayda 1, 7,5 saat" = 2,5), nöbet aylık güne ("3 ayda 1" = 0,33) çevrilir.
+                    ${mesaiOkunamayan ? `${mesaiOkunamayan} fazla mesai cevabı sayıya çevrilemedi ("Resmi tatil mesaileri" gibi).` : ""} Uyarı: ayda 20+ saat fazla mesai, 6 günlük haftaya ek nöbet,
+                    %70+ fiziksel efor ile orta-yüksek kaza riski, kapasitenin 1,5 katını aşan iş yükü beyanı.</p>
+                ${tabloHtml(basliklar, tablo)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function kosulIyilestirme(liste) {
+        const satirlar = liste.flatMap((k) => kisiKosullari(k).maddeler.map((m) => ({ k, ...m })))
+            .sort((a, b) => b.oncelik - a.oncelik || karsilastir(a.kategoriler[0], b.kategoriler[0]));
+        const kat = new Map();
+        satirlar.forEach((s) => s.kategoriler.forEach((c) => {
+            const x = kat.get(c) || { n: 0, yuksek: 0, kisiler: new Set(), bolumler: new Set() };
+            x.n++;
+            if (s.oncelik === 2) x.yuksek++;
+            x.kisiler.add(s.k.id);
+            x.bolumler.add(alanDegeri(s.k, "bolum") || "-");
+            kat.set(c, x);
+        }));
+        const basliklar = ["Öncelik", "Kategori", "Kişi", "Bölüm", "Kaynak", "Talep / sorun"];
+        const tablo = satirlar.map((s) => [oncelikHucre(s.oncelik), s.kategoriler.join(", "), kisiHucre(s.k), alanDegeri(s.k, "bolum") || "-", s.kaynak, s.metin]);
+        return {
+            html: `<p class="admin-not">Açık uçlu cevaplardaki fiziksel çalışma koşuluyla ilgili talep ve sorunlar (ücret ve yönetim konuları hariç). Kaza riski içeren ya da iş kazası riski yüksek
+                    kişiden gelen maddeler yüksek önceliklidir. CSV, aksiyon planı için kullanılabilir.</p>
+                ${tabloHtml(["Kategori", "Madde", "Yüksek öncelikli", "Kişi", "Bölümler"], [...kat.entries()].sort((a, b) => b[1].yuksek - a[1].yuksek || b[1].n - a[1].n).map(([c, x]) =>
+                    [c, sayiHucresi(x.n), sayiHucresi(x.yuksek), sayiHucresi(x.kisiler.size), [...x.bolumler].join(", ")]), "Madde yok.")}
+                ${altBaslik("Tüm maddeler", `${satirlar.length} madde`)}${tabloHtml(basliklar, tablo, "Madde yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -3188,6 +3408,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         isanaliz: [{ id: "ozet", ad: "Özet", fn: isAnalizOzet }, { id: "gorev", ad: "Görev dağılımı (5.1, 5.4)", fn: isAnalizGorevDagilimi },
             { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
+        kosul: [{ id: "ozet", ad: "Bölüm kartı", fn: kosulOzet }, { id: "risk", ad: "Risk matrisi", fn: kosulRiskMatrisi }, { id: "ortam", ad: "Ortam koşulları", fn: kosulOrtam },
+            { id: "sure", ad: "Çalışma süresi ve fiziksel yük", fn: kosulSure }, { id: "iyilestirme", ad: "İyileştirme listesi", fn: kosulIyilestirme }],
         iklim: [{ id: "ozet", ad: "Özet", fn: iklimOzet }, { id: "bildirim", ad: "Beyanlar", fn: iklimBildirimler }, { id: "gecen", ad: "Adı geçen kişiler", fn: iklimAdiGecenler }],
         performans: [{ id: "standart", ad: "Standart taslağı", fn: perfStandartAnalizi }, { id: "durum", ad: "Ölçüm durumu", fn: perfDurumAnalizi }],
         egitim: [{ id: "plan", ad: "Eğitim planı", fn: egitimPlaniAnalizi }, { id: "kisi", ad: "Kişi bazında", fn: egitimKisiAnalizi },

@@ -95,6 +95,12 @@ sıkıntısı, eleman yeterliliği, devamsızlık, istenen ek kişi ve organizas
 talebi; başka kadroya devredilmesi istenen işler (5.1, 5.4); yapılamayan işler, yeni
 hizmet önerileri ve koordinasyon sorunları (5.2, 5.3, 5.5); öneri ve engellerin
 (5.10–5.12) 13 temaya dağılımı; organizasyon önerileri (5.13).
+**Çalışma Koşulları** sekmesi olumsuz çalışma koşullarını gösterir: bölüm risk kartı
+(en yüksek iş kazası riski, başlıca ortam koşulları, fiziksel efor, fazla mesai ve nöbet,
+kapasite doluluğu, memnuniyet), şiddet × sıklık risk matrisi ve yüksek riskli çalışanlar,
+ortam × faktör ve bölüm × faktör tabloları, kişi bazında fazla mesai (aylık saate
+çevrilir) ve nöbet (aylık güne çevrilir) uyarıları, açık uçlu cevaplardan çıkarılan
+önceliklendirilmiş iyileştirme listesi.
 **Çalışma İklimi** sekmesi 4.6.2 sosyal sorunlar ile 4.9, 5.3, 5.4, 5.9, 5.12 ve en
 zor yanlar cevaplarındaki psikolojik taciz (mobbing), aşağılama, ayrımcılık, çatışma,
 rol belirsizliği ve iş yükü adaletsizliği işaretlerini şiddet düzeyiyle gösterir; adı
