@@ -77,6 +77,13 @@ bazında kaç görüşmenin hangi kriteri istediğini gösterir: yarısı ve üs
 "Zorunlu (öneri)" / "Temel", daha azı "Tercih"; veri eksikleri ve görüş ayrılıkları
 işaretlenir. Görev tanımı belgesi bu kriterleri ve çalışma koşullarını içerir;
 kademe bazında da üretilir ve tüm ünvanlar / kademeler tek Word dosyasına indirilebilir.
+**Eğitim** sekmesi eğitim ihtiyaçlarını çıkarır: İSG (risk, ortam koşulu, ekipman),
+hijyen ve kalite sistemleri, olası hatalardan mesleki konular (kurum dışına yansıyan,
+giderilemeyen ya da yalnızca kişinin fark ettiği hatalar yüksek öncelik), uyum süresi,
+liderlik, çapraz eğitim (vekâlet edeni olmayanlar), sistem ve koordinasyon. Eğitim
+planı, kişi bazında liste, bölüm × tür tablosu ve iç eğitmen adayları üretir. Form
+kişinin sahip olduğu belge ve eğitimleri sormadığından bunlar öneridir; kişisel
+eğitim kayıtlarıyla karşılaştırılmalıdır.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. **Toplu JSON indir** paneldeki tüm kişileri (filtreler

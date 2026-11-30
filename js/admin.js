@@ -2080,7 +2080,11 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             fiziksel: Number.isNaN(fiziksel) ? null : fiziksel,
             faktorler,
             ayakta: iceriyor(metinNormal(`${c.caba_fiziksel_aciklama || ""} ${c.diger_bilgi_beceri || ""}`), ["ayakta"]).length > 0,
-            isbasiAy: sureAy(c.yetkinlik_suresi, true),
+            isbasiAy: (() => {
+                const ay = sureAy(c.yetkinlik_suresi, true);
+                const acik = iceriyor(metinNormal(c.yetkinlik_suresi), ["isbasi", "is basi", "egitim", "oryantasyon", "uyum"]).length > 0;
+                return ay != null && (acik || ay <= 12) ? ay : null;
+            })(),
             haftalikGun: String(c.haftalik_gun ?? "").trim(),
             fazlaMesai: varMi(c.fazla_mesai),
             nobet: varMi(c.nobet),
@@ -2245,6 +2249,247 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // =====================================================================
+    // Eğitim ihtiyaçları. Form kişinin sahip olduğu belge ve eğitimleri sormadığı için
+    // kişisel yetkinlik açığı ölçülemez; ihtiyaçlar riskler, ortam koşulları, kullanılan
+    // ekipman, olası hatalar, uyum süresi, yönetim sorumluluğu ve yedeklilikten çıkarılır.
+    // =====================================================================
+    const ONCELIKLER = ["Düşük", "Orta", "Yüksek"];
+    const EGITIM_TURLERI = {
+        isg: "İSG (yasal)", gida: "Gıda güvenliği / hijyen", mesleki: "Mesleki / teknik", sistem: "Sistem / bilgisayar",
+        yonetim: "Yönetim ve liderlik", gelisim: "İletişim ve koordinasyon", uyum: "Uyum / iş başı", capraz: "Çapraz eğitim (yedek)"
+    };
+    const TEMEL_ISG = "Temel İSG eğitimi (yasal, periyodik)";
+
+    const FAKTOR_EGITIM = {
+        kimyasal: "Kimyasal madde güvenliği ve KKD kullanımı",
+        soguk: "Soğuk ortamda güvenli çalışma ve KKD",
+        gurultu: "Gürültüye karşı korunma ve kulak koruyucu",
+        ergonomi: "Ergonomi ve doğru çalışma duruşu",
+        sicak: "Sıcak ortamda güvenli çalışma",
+        toz: "Toza karşı korunma ve solunum koruyucu"
+    };
+
+    // Olası hata -> eğitim konusu (ilk eşleşen; özelden genele sıralı)
+    const HATA_KONULARI = [
+        ["Glaze uygulaması ve kontrolü", "mesleki", ["glaze", "buzla"]],
+        ["Etiketleme ve izlenebilirlik (lot)", "gida", ["etiket", "lot", "izlenebil"]],
+        ["Tartım, dara ve kasa okutma", "mesleki", ["terazi", "dara", "tarti", "okut", "kasa kayd", "kasa takib", "kilo"]],
+        ["Kesim teknikleri ve ürün standartları", "mesleki", ["kesim", "kesil", "fileto", "kalibre", "boyla"]],
+        ["Puantaj, PDKS ve bordro süreçleri", "mesleki", ["puantaj", "pdks", "tahakkuk", "bordro", "hakedis", "izin"]],
+        ["İş kazası süreçleri ve bildirimi", "isg", ["is kazasi", "kaza", "isg"]],
+        ["Yasal bildirimler ve mevzuat", "mesleki", ["sgk", "bildirim", "yasal", "mevzuat", "kimlik"]],
+        ["Muhasebe kayıtları ve fatura", "mesleki", ["muhasebe", "fatura", "odeme", "irsaliye", "cari"]],
+        ["Stok ve depo yönetimi", "mesleki", ["stok", "sayim", "depo"]],
+        ["Hijyen ve sanitasyon", "gida", ["hijyen", "temizlik", "sanitasyon", "kontaminas"]],
+        ["Paketleme standartları", "mesleki", ["paket", "vakum", "ambalaj"]],
+        ["Sevkiyat ve sipariş hazırlama", "mesleki", ["sevkiyat", "yukle", "siparis", "tir", "nakil", "tonaj", "ihracat"]],
+        ["Ürün ayrımı, kasa ve palet düzeni", "mesleki", ["kasa", "strafor", "palet", "karis", "pula", "yanlis balig", "ayni str"]],
+        ["Güvenli çalışma ve KKD kullanımı", "isg", ["koruma", "kkd", "dusur", "kapi", "arac", "kaygan"]],
+        ["Makine kullanımı ve ayarları", "mesleki", ["makine", "iqf", "ayar", "cihaz"]],
+        ["Kalite kontrol ve ölçüm", "gida", ["kontrol", "olcum", "sicaklik", "gramaj", "metal", "numune", "kalite", "analiz", "test", "uygun"]],
+        ["Kayıt, veri girişi ve dokümantasyon", "mesleki", ["evrak", "dokuman", "kayit", "form", "tutanak", "belge", "rapor", "veri", "bilgi gir", "fts", "dikkat"]],
+        ["Üretim planı ve süreç takibi", "mesleki", ["uretim", "plan", "proses", "surec"]]
+    ];
+
+    const kidemAy = (c) => {
+        const yil = sayiyaCevir(c.calisma_yil), ay = sayiyaCevir(c.calisma_ay);
+        if (Number.isNaN(yil) && Number.isNaN(ay)) return null;
+        return (Number.isNaN(yil) ? 0 : yil * 12) + (Number.isNaN(ay) ? 0 : ay);
+    };
+    const tabloMetni = (satirlar, alanlar) => (Array.isArray(satirlar) ? satirlar : []).map((r) => alanlar.map((a) => r?.[a] ?? "").join(" ")).join(" ");
+
+    function hataKonusu(hata) {
+        const n = metinNormal(hata);
+        const es = HATA_KONULARI.find(([, , kokler]) => iceriyor(n, kokler).length);
+        return es ? { konu: es[0], tur: es[1] } : { konu: `İşe özgü uygulama: ${metinKisalt(String(hata).trim(), 50)}`, tur: "mesleki" };
+    }
+
+    // Bir kişinin olası hataları: konu, öncelik ve gerekçe
+    function hataIhtiyaclari(k) {
+        return (k.cevaplar.olasi_hatalar || []).filter((r) => varMi(r.hata)).map((r) => {
+            const eden = FARK_EDEN.filter(([id]) => isaretli(r[id])).map(([id, ad]) => ({ id, ad }));
+            const nedenler = [];
+            if (isaretli(r.disi)) nedenler.push("kurum dışına yansıyor");
+            if (isaretli(r.ghayir)) nedenler.push("giderilemiyor");
+            if (eden.length === 1 && eden[0].id === "kendisi") nedenler.push("yalnızca kendisi fark ediyor");
+            return {
+                ...hataKonusu(r.hata), hata: String(r.hata).trim(), eden: eden.map((e) => e.ad), sorun: String(r.sorun ?? "").trim(),
+                oncelik: nedenler.length ? 2 : 1, neden: nedenler.length ? nedenler.join(", ") : "olası hata"
+            };
+        });
+    }
+
+    const egitimOnbellek = new WeakMap();
+    function egitimIhtiyaclari(k) {
+        if (egitimOnbellek.has(k)) return egitimOnbellek.get(k);
+        const c = k.cevaplar;
+        const ihtiyac = new Map();
+        const ekle = (konu, tur, oncelik, neden) => {
+            const x = ihtiyac.get(konu) || { konu, tur, oncelik: 0, nedenler: [] };
+            x.oncelik = Math.max(x.oncelik, oncelik);
+            if (neden && !x.nedenler.includes(neden)) x.nedenler.push(neden);
+            ihtiyac.set(konu, x);
+        };
+        const kazaYuksek = c.risk_kaza_siddet === "Yüksek" || c.risk_kaza_siklik === "Yüksek";
+        const meslekYuksek = isaretli(c.risk_meslek_var) && (c.risk_meslek_siddet === "Yüksek" || c.risk_meslek_siklik === "Yüksek");
+
+        // İSG
+        ekle(TEMEL_ISG, "isg", kazaYuksek ? 2 : 1, kazaYuksek ? "iş kazası riski yüksek" : "tüm çalışanlar için yasal yükümlülük");
+        const faktorler = new Set((c.ortam_faktor || []).map((x) => String(x).split(":")[1]));
+        Object.entries(FAKTOR_EGITIM).forEach(([f, konu]) => {
+            if (faktorler.has(f)) ekle(konu, "isg", meslekYuksek || (f === "kimyasal" && kazaYuksek) ? 2 : 1, `ortam koşulu: ${SORULAR.find((s) => s.id === "ortam_faktor")?.secenekler.find((o) => o.deger === f)?.etiket || f}`);
+        });
+        if (isaretli(c.risk_trafik_var)) ekle("Güvenli sürüş ve trafik", "isg", c.risk_trafik_siddet === "Yüksek" ? 2 : 1, "trafik kazası riski");
+        const ekipman = metinNormal((c.araclar || []).join(" "));
+        if (iceriyor(ekipman, ["forklift"]).length) ekle("Forklift operatörlüğü (belgeli)", "isg", 2, "forklift kullanıyor");
+        if (iceriyor(ekipman, ["transpalet", "handlift", "akulu", "palet kald"]).length) ekle("Transpalet / handlift güvenli kullanım", "isg", 1, "transpalet / handlift kullanıyor");
+        if (iceriyor(ekipman, ["bicak", "makas", "testere"]).length) ekle("Kesici alet güvenliği", "isg", kazaYuksek ? 2 : 1, "kesici alet kullanıyor");
+
+        // Gıda güvenliği
+        const ortamlar = c.ortamlar || [];
+        const mutfak = /mutfak|yemekhane|asci/.test(siklikNormal(`${alanDegeri(k, "bolum")} ${alanDegeri(k, "departman")} ${alanDegeri(k, "unvan_pozisyon")}`));
+        if (ortamlar.includes("atolye") || mutfak) ekle("Hijyen eğitimi (gıda ile çalışanlar)", "gida", 2, mutfak ? "mutfak / yemekhane" : "üretim alanında çalışıyor");
+        else if (ortamlar.includes("depo") || ortamlar.includes("lab")) ekle("Hijyen eğitimi (gıda ile çalışanlar)", "gida", 1, "depo / laboratuvar");
+        const kaliteBelge = kisiKriterleri(k).sertifikalar.filter((s) => /HACCP|BRC|IFS|ISO|Gıda güvenliği|Helal|GlobalG|ASC/.test(s));
+        if (kaliteBelge.length) ekle("Kalite ve gıda güvenliği sistemleri", "gida", 1, `pozisyon için belirtilen: ${kaliteBelge.join(", ")}`);
+
+        // Olası hatalardan
+        hataIhtiyaclari(k).forEach((h) => ekle(h.konu, h.tur, h.oncelik, `hata: ${metinKisalt(h.hata, 60)} (${h.neden})`));
+
+        // Uyum
+        const kidem = kidemAy(c);
+        const kr = kisiKriterleri(k);
+        if (kidem != null && kr.isbasiAy != null && kidem < kr.isbasiAy) ekle("İş başı eğitimi ve oryantasyon", "uyum", 2, `pozisyonda ${ayMetni(kidem)}, iş başı süresi ${ayMetni(kr.isbasiAy)}`);
+        else if (kidem != null && kr.deneyimAy && kidem < kr.deneyimAy) ekle("Mesleki gelişim programı", "uyum", 1, `pozisyonda ${ayMetni(kidem)}, istenen deneyim ${ayMetni(kr.deneyimAy)}`);
+
+        // Yönetim
+        const bagli = (sayiyaCevir(c.dogrudan_sayi) || 0) + (sayiyaCevir(c.dolayli_sayi) || 0);
+        const yonetimMetni = metinNormal(`${tabloMetni(c.zor_yanlar, ["konu", "neden"])} ${c.aciklama_yararli || ""} ${c.sosyal_sorunlar || ""} ${c.yonetim_sorumlulugu || ""}`);
+        if (c.liderlik_var === "Evet" || bagli > 0) {
+            const sorun = iceriyor(yonetimMetni, ["personel yonet", "insan yonet", "motivasyon", "devamsiz", "disiplin", "tutanak", "caydirici", "ekip"]);
+            ekle("Liderlik ve ekip yönetimi", "yonetim", sorun.length ? 2 : 1, sorun.length ? `zorluklarında: ${sorun.slice(0, 3).join(", ")}` : `${bagli || "bağlı"} personel yönetiyor`);
+            if (iceriyor(yonetimMetni, ["disiplin", "tutanak", "savunma", "ihtar", "caydirici"]).length) ekle("Disiplin süreçleri ve iş hukuku", "yonetim", 1, "disiplin / tutanak sorunları belirtilmiş");
+        }
+
+        // Çapraz eğitim (yedeklilik)
+        const yedekler = (Array.isArray(c.vekalet_eden) ? c.vekalet_eden : []).map((s) => String(s).trim()).filter((s) => s && !YOK_DEGER.test(s));
+        if (!yedekler.length) {
+            const surekli = (c.gorevler || []).filter((g) => g.sa === "S").length;
+            const ayniUnvan = sayiyaCevir(c.ayni_unvan_sayisi);
+            const kritik = surekli >= 5 || bagli > 0 || ayniUnvan === 0;
+            ekle("Çapraz eğitim: yedek yetiştirme", "capraz", kritik ? 2 : 1,
+                ["vekâlet eden yok", surekli >= 5 ? `${surekli} sürekli görev` : "", bagli > 0 ? `${bagli} bağlı personel` : "", ayniUnvan === 0 ? "aynı ünvanda başka kimse yok" : ""].filter(Boolean).join(", "));
+        }
+
+        // Sistem ve iletişim
+        const zorluk = metinNormal(`${tabloMetni(c.zor_yanlar, ["konu", "neden"])} ${c.yapilamayan_isler || ""}`);
+        if (iceriyor(zorluk, ["bilgisayar", "excel", "program", "sistem"]).length) ekle("Bilgisayar, Excel ve kullanılan sistemler", "sistem", 1, "zorluklarında bilgisayar / sistem işleri geçiyor");
+        if ((c.koordinasyon || []).some((r) => varMi(r.faaliyet))) ekle("Birimler arası iletişim ve koordinasyon", "gelisim", 1, "koordinasyon eksikliği belirtilmiş");
+        if (c.bilgi_gelis === "Hayır") ekle("Birimler arası iletişim ve koordinasyon", "gelisim", 1, "ihtiyaç duyduğu bilgi zamanında gelmiyor");
+
+        const sonuc = [...ihtiyac.values()].sort((a, b) => b.oncelik - a.oncelik || karsilastir(a.konu, b.konu));
+        egitimOnbellek.set(k, sonuc);
+        return sonuc;
+    }
+
+    const oncelikHucre = (o) => etiketHucre(ONCELIKLER[o], o === 2 ? "kirmizi" : o === 1 ? "" : "yesil");
+    const EGITIM_UYARI = `Form, çalışanın sahip olduğu belge ve aldığı eğitimleri sormadığı için bu liste kişisel yetkinlik ölçümü değildir;
+        riskler, ortam koşulları, kullanılan ekipman, olası hatalar, uyum süresi, yönetim sorumluluğu ve yedeklilikten çıkarılan önerilerdir.
+        Planlamadan önce kişilerin mevcut belge ve eğitim kayıtlarıyla karşılaştırın.`;
+
+    function egitimPlaniAnalizi(liste) {
+        const konular = new Map();
+        liste.forEach((k) => egitimIhtiyaclari(k).forEach((x) => {
+            const m = konular.get(x.konu) || { konu: x.konu, tur: x.tur, oncelik: 0, kisiler: [], yuksek: 0, bolumler: new Map(), nedenler: new Map() };
+            m.oncelik = Math.max(m.oncelik, x.oncelik);
+            m.kisiler.push(k);
+            if (x.oncelik === 2) m.yuksek++;
+            const b = alanDegeri(k, "bolum") || "(bölüm yok)";
+            m.bolumler.set(b, (m.bolumler.get(b) || 0) + 1);
+            x.nedenler.forEach((n) => { const kisa = n.replace(/^hata: .*\((.*)\)$/, "hata ($1)"); m.nedenler.set(kisa, (m.nedenler.get(kisa) || 0) + 1); });
+            konular.set(x.konu, m);
+        }));
+        const satirlar = [...konular.values()].sort((a, b) => b.oncelik - a.oncelik || b.yuksek - a.yuksek || b.kisiler.length - a.kisiler.length);
+        const basliklar = ["Eğitim konusu", "Tür", "Öncelik", "Kişi", "Yüksek öncelikli", "Bölümler", "Gerekçe", "Kişiler"];
+        const tablo = satirlar.map((m) => [m.konu, EGITIM_TURLERI[m.tur], oncelikHucre(m.oncelik),
+            { t: String(m.kisiler.length), h: String(m.kisiler.length), s: "admin-sayi" }, { t: String(m.yuksek), h: m.yuksek ? String(m.yuksek) : "-", s: "admin-sayi" },
+            [...m.bolumler.entries()].sort((a, b) => b[1] - a[1]).map(([b, n]) => `${b} ${n}`).join(", "),
+            [...m.nedenler.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, s]) => `${n}${s > 1 ? ` (${s})` : ""}`).join("; "),
+            m.konu === TEMEL_ISG ? { t: "tüm çalışanlar", h: `<span class="admin-not">tüm çalışanlar</span>` } : kisilerHucre(m.kisiler)]);
+        // Bölüm × tür: en az bir ihtiyacı olan kişi sayısı (ısı tonu bölümdeki kişi oranına göre)
+        const turler = Object.keys(EGITIM_TURLERI);
+        const bolumler = new Map();
+        liste.forEach((k) => { const b = alanDegeri(k, "bolum") || "(bölüm yok)"; if (!bolumler.has(b)) bolumler.set(b, []); bolumler.get(b).push(k); });
+        const matris = [...bolumler.entries()].sort((a, b) => b[1].length - a[1].length).map(([b, ks]) => [`${b} (${ks.length})`, ...turler.map((t) => {
+            const n = ks.filter((k) => egitimIhtiyaclari(k).some((x) => x.tur === t && x.konu !== TEMEL_ISG)).length;
+            return { ...isiHucre(n ? (n / ks.length) * 100 : null), t: String(n), h: n ? String(n) : "-" };
+        })]);
+        return {
+            html: `<p class="admin-not">${EGITIM_UYARI}</p>
+                ${altBaslik("Eğitim planı", `${satirlar.length} konu; yüksek öncelikli önce`)}${tabloHtml(basliklar, tablo)}
+                ${altBaslik("Bölüm ve eğitim türü", "ihtiyacı olan kişi sayısı (temel İSG hariç; koyu = bölümün büyük kısmı)")}
+                ${tabloHtml(["Bölüm", ...turler.map((t) => EGITIM_TURLERI[t])], matris)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function egitimKisiAnalizi(liste) {
+        const satirlar = siraliKisiler(liste).map((k) => ({ k, x: egitimIhtiyaclari(k).filter((i) => i.konu !== TEMEL_ISG) }))
+            .sort((a, b) => b.x.filter((i) => i.oncelik === 2).length - a.x.filter((i) => i.oncelik === 2).length || b.x.length - a.x.length);
+        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Yüksek", "Orta", "Önerilen eğitimler"];
+        const tablo = satirlar.map(({ k, x }) => [kisiHucre(k), alanDegeri(k, "unvan_pozisyon") || "-", alanDegeri(k, "bolum") || "-",
+            { t: String(x.filter((i) => i.oncelik === 2).length), h: String(x.filter((i) => i.oncelik === 2).length), s: "admin-sayi" },
+            { t: String(x.filter((i) => i.oncelik === 1).length), h: String(x.filter((i) => i.oncelik === 1).length), s: "admin-sayi" },
+            { t: x.map((i) => `${i.konu} [${ONCELIKLER[i.oncelik]}]`).join("; "),
+                h: x.map((i) => `<span title="${esc(i.nedenler.join("; "))}">${i.oncelik === 2 ? "<strong>" : ""}${esc(i.konu)}${i.oncelik === 2 ? "</strong>" : ""}</span>`).join(" · ") || "-" }]);
+        return {
+            html: `<p class="admin-not">Temel İSG eğitimi herkes için geçerli olduğundan listede gösterilmez. Kalın olanlar yüksek önceliklidir; gerekçe için konunun üzerine gelin.</p>
+                ${tabloHtml(basliklar, tablo)}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function egitimHataAnalizi(liste) {
+        const satirlar = [];
+        liste.forEach((k) => hataIhtiyaclari(k).forEach((h) => satirlar.push({ k, h })));
+        satirlar.sort((a, b) => b.h.oncelik - a.h.oncelik || karsilastir(a.h.konu, b.h.konu));
+        const basliklar = ["Kişi", "Bölüm", "Olası hata", "Fark eden", "Yol açtığı sorun", "Önerilen eğitim", "Öncelik", "Gerekçe"];
+        const tablo = satirlar.map(({ k, h }) => [kisiHucre(k), alanDegeri(k, "bolum") || "-", h.hata, h.eden.join(", ") || "-", h.sorun || "-", h.konu,
+            oncelikHucre(h.oncelik), h.neden]);
+        const konular = new Map();
+        satirlar.forEach(({ h }) => konular.set(h.konu, (konular.get(h.konu) || 0) + 1));
+        const ozel = satirlar.filter(({ h }) => h.konu.startsWith("İşe özgü")).length;
+        return {
+            html: `<p class="admin-not">Her olası hata, metnindeki anahtar kelimeye göre bir eğitim konusuna bağlanır. Kurum dışına yansıyan, giderilemeyen ya da yalnızca kişinin
+                kendisinin fark edebildiği hatalar yüksek önceliklidir. ${ozel ? `${ozel} hata genel bir konuya bağlanamadı ("İşe özgü uygulama").` : ""}</p>
+                ${tabloHtml(["Eğitim konusu", "Hata sayısı"], [...konular.entries()].sort((a, b) => b[1] - a[1]).map(([kn, n]) => [kn, { t: String(n), h: String(n), s: "admin-sayi" }]))}
+                ${altBaslik("Tüm olası hatalar")}${tabloHtml(basliklar, tablo, "Olası hata cevabı yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
+    function egitimUyumAnalizi(liste) {
+        const uyum = yetkinlikAnalizi(liste);
+        // İç eğitmen adayları: eğitim verme yetkisi ya da eğitmenlik ifadesi + en az 2 yıl kıdem
+        const adaylar = siraliKisiler(liste).map((k) => {
+            const c = k.cevaplar;
+            const kidem = kidemAy(c);
+            const neden = [];
+            if ((c.yetkiler || []).includes("y_egitim")) neden.push("eğitim verme yetkisi");
+            if (iceriyor(metinNormal(`${alanDegeri(k, "unvan_pozisyon")} ${c.yonetim_sorumlulugu || ""} ${c.harici_isler || ""}`), ["egitim", "egitmen", "ogret", "yetistir", "rehber"]).length) neden.push("eğitim / yetiştirme görevi belirtilmiş");
+            return { k, kidem, neden };
+        }).filter((a) => a.neden.length && (a.kidem == null || a.kidem >= 24))
+            .sort((a, b) => (b.kidem ?? 0) - (a.kidem ?? 0));
+        return {
+            html: `${altBaslik("Uyum süreci", "pozisyondaki süre ile iş başı eğitimi ve istenen deneyim")}${uyum.html}
+                ${altBaslik("İç eğitmen adayları", "eğitim yetkisi ya da yetiştirme görevi olan, en az 2 yıl kıdemli çalışanlar")}
+                ${tabloHtml(["Kişi", "Ünvan", "Bölüm", "Kıdem", "Gerekçe"], adaylar.map((a) => [kisiHucre(a.k), alanDegeri(a.k, "unvan_pozisyon") || "-", alanDegeri(a.k, "bolum") || "-",
+                    ayMetni(a.kidem), a.neden.join(", ")]), "Aday bulunamadı.")}`,
+            csv: uyum.csv
+        };
+    }
+
     // ---- iş yükü sekmesi ----
     const saatHucre = (dakika) => ({
         t: dakika == null ? "" : (dakika / 60).toFixed(1),
@@ -2370,8 +2615,9 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         surec: [{ id: "akis", ad: "Bilgi akışı", fn: akisAnalizi }, { id: "tekrar", ad: "İş tekrarı", fn: tekrarAnalizi }, { id: "onay", ad: "Onay zinciri", fn: onayAnalizi }],
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
-        tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi },
-            { id: "yetkinlik", ad: "Yetkinlik ve eğitim", fn: yetkinlikAnalizi }]
+        tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi }],
+        egitim: [{ id: "plan", ad: "Eğitim planı", fn: egitimPlaniAnalizi }, { id: "kisi", ad: "Kişi bazında", fn: egitimKisiAnalizi },
+            { id: "hata", ad: "Hatalardan çıkan konular", fn: egitimHataAnalizi }, { id: "uyum", ad: "Uyum ve iç eğitmenler", fn: egitimUyumAnalizi }]
     };
 
     function analizSekmesiCiz(sekme, liste) {
