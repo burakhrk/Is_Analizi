@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2563eb">
     <title>Analiz Paneli</title>
     <link rel="stylesheet" href="css/style.css?v=17">
-    <link rel="stylesheet" href="css/admin.css?v=18">
+    <link rel="stylesheet" href="css/admin.css?v=19">
 </head>
 <body>
     <div class="app-shell">
@@ -94,7 +94,22 @@
                 <section id="sekmeKisiler" class="panel" role="tabpanel" data-sekme-panel="kisiler">
                     <div class="panel-header">
                         <h2>Kişiler</h2>
-                        <button id="kisiCsvBtn" class="button secondary small" type="button">CSV indir</button>
+                        <div class="admin-filtre-islem">
+                            <button id="tabloDuzenBtn" class="button secondary small" type="button" title="Ad, ünvan, bölüm, departman, görüşmeci, vardiya, haftalık gün ve durumu tabloda düzenleyin">Tabloda düzenle</button>
+                            <button id="kisiCsvBtn" class="button secondary small" type="button">CSV indir</button>
+                        </div>
+                    </div>
+                    <div id="tabloDuzenArac" class="admin-duzen-arac hidden">
+                        <p class="admin-not">Hücreleri doğrudan değiştirin ya da satırları seçip bir alana toplu değer verin. Değişen hücreler işaretlenir; "Kaydet" ile panel düzeltmesi olarak
+                            yazılır (kişi detayında listelenir, geri alınabilir, düzeltilmiş JSON'a yansır). Özgün JSON dosyaları değişmez.</p>
+                        <div class="admin-tanim-arac">
+                            <span id="duzenSeciliSayac" class="admin-not">0 satır seçili</span>
+                            <select id="duzenAlanSec" class="input" aria-label="Toplu değiştirilecek alan"></select>
+                            <span id="duzenDegerSar"></span>
+                            <button id="duzenUygulaBtn" class="button secondary small" type="button">Seçililere uygula</button>
+                            <button id="duzenKaydetBtn" class="button primary small" type="button" disabled>Kaydet</button>
+                            <button id="duzenVazgecBtn" class="button ghost small" type="button">Vazgeç</button>
+                        </div>
                     </div>
                     <div class="table-wrap admin-tablo-sar">
                         <table class="answer-table admin-tablo" id="kisiTablo"></table>
@@ -300,6 +315,6 @@
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
     <script src="js/print.js?v=11"></script>
-    <script src="js/admin.js?v=43"></script>
+    <script src="js/admin.js?v=45"></script>
 </body>
 </html>

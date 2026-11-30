@@ -916,3 +916,30 @@ button.admin-dugum:focus-visible {
         display: none !important;
     }
 }
+
+/* Tabloda düzenleme */
+.admin-duzen-arac {
+    margin-bottom: 8px;
+}
+
+#kisiTablo .input {
+    min-width: 110px;
+    padding: 4px 6px;
+    font-size: 13px;
+}
+
+#kisiTablo .input.admin-degisti {
+    border-color: var(--primary);
+    background: #eef2ff;
+}
+
+.admin-duzenle-kisayol {
+    font-size: 12px;
+    text-decoration: none;
+}
+
+#duzenDegerSar .input,
+#duzenAlanSec {
+    width: auto;
+    min-width: 160px;
+}

@@ -58,6 +58,11 @@ otomasyon adayları görev metnindeki anahtar kelimelere dayanır. Kişi detayı
 değişiklik (tablolarda satır bazında) listelenir ve tümü geri alınabilir;
 düzeltilmiş kayıt görüşme paneline yüklenebilen JSON olarak indirilir. Özgün
 JSON dosyası değişmez; aynı dosya tekrar yüklenirse düzeltmenin üstüne yazılmaz.
+Kişiler tablosunda ismin yanındaki ✎ formu doğrudan düzenleme modunda açar.
+**Tabloda düzenle** ile ad, ünvan, bölüm, departman, görüşmeci, vardiya, haftalık gün
+ve kayıt durumu (taslak / tamamlandı) hücrede değiştirilebilir; satırlar seçilip bir
+alana toplu değer verilebilir. Değişiklikler "Kaydet" ile aynı düzeltme sistemine
+yazılır ve geri alınabilir.
 **Organizasyon** sekmesinde her birimin departman (ana birim, ör. Üretim) mı bölüm
 (alt birim, ör. Donuk) mı olduğu ve bölümlerin bağlı olduğu departman tanımlanır;
 panel cevaplardan bir öneri çıkarır, tanım Ad Eşleme sözlüğüyle saklanır. "Kayıt

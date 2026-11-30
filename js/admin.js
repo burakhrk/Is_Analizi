@@ -53,7 +53,10 @@
         iseAlimSecim: null,
         perfSecim: null,
         iklimAnonim: true,
-        orgSorunlu: true
+        orgSorunlu: true,
+        tabloDuzen: false,
+        duzenTaslak: {},
+        duzenSecili: new Set()
     };
 
     const $ = (id) => document.getElementById(id);
@@ -148,6 +151,7 @@
             ...(duzeltmeVar ? {
                 orijinal: varsayilanlariUygula(panel.orijinal),
                 ...(typeof panel.orijinalTarih === "string" ? { orijinalTarih: panel.orijinalTarih } : {}),
+                ...(panel.orijinalDurum === "tamamlandi" || panel.orijinalDurum === "taslak" ? { orijinalDurum: panel.orijinalDurum } : {}),
                 duzeltmeler: panel.duzeltmeler
             } : {})
         };
@@ -390,6 +394,7 @@
     }
 
     function kisiTablosuCiz(liste) {
+        if (durum.tabloDuzen) { kisiDuzenTablosuCiz(liste); return; }
         const terim = kucuk(durum.arama).trim();
         const { alan, yon } = durum.sirala;
         const ok = (id) => (id === alan ? (yon > 0 ? " ▲" : " ▼") : "");
@@ -401,7 +406,7 @@
                     if (s.id === "durum") return `<td><span class="status ${k.durum === "tamamlandi" ? "done" : "draft"}">${esc(v)}</span></td>`;
                     if (s.id === "form_tarihi") return `<td>${esc(tarihFormatlaTR(v))}</td>`;
                     if (s.id === "doluluk") return `<td class="admin-sayi">%${v}</td>`;
-                    if (s.id === "ad") return `<td><strong>${esc(v)}</strong>${k.duzeltmeler?.length ? ` <span class="admin-etiket" title="${k.duzeltmeler.length} alan panelde düzeltildi">düzeltildi</span>` : ""}${terim ? aramaBaglami(k, terim) : ""}</td>`;
+                    if (s.id === "ad") return `<td><strong>${esc(v)}</strong> <button type="button" class="admin-kisi-link admin-duzenle-kisayol" data-duzenle-ac="${esc(k.id)}" title="Formu düzenle" aria-label="${esc(v)} formunu düzenle">✎</button>${k.duzeltmeler?.length ? ` <span class="admin-etiket" title="${k.duzeltmeler.length} alan panelde düzeltildi">düzeltildi</span>` : ""}${terim ? aramaBaglami(k, terim) : ""}</td>`;
                     const ham = GRUPLANAN.has(s.id) ? String(k.cevaplar[s.id] ?? "").trim() : v;
                     return `<td class="${s.sayi ? "admin-sayi" : ""}"${ham !== v ? ` title="Formdaki yazım: ${esc(ham)}"` : ""}>${esc(v || "-")}</td>`;
                 }).join("")}</tr>`).join("") : `<tr><td colspan="${KISI_SUTUNLARI.length}" class="admin-bos-satir">Filtrelere uyan kişi yok.</td></tr>`}</tbody>`;
@@ -3805,8 +3810,17 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // Seçilen alanları panel düzeltmesi olarak yazılacak depo kaydı (özgün cevaplar saklanır)
     function alanDuzeltmesi(k, degerler, tarih) {
         const yeni = { ...k.cevaplar };
+        let yeniDurum = k.durum;
         const degisen = [];
+        const durumAdi = (d) => (d === "tamamlandi" ? "Tamamlandı" : "Taslak");
         Object.entries(degerler).forEach(([alan, deger]) => {
+            if (alan === "durum") {
+                const d = deger === "tamamlandi" ? "tamamlandi" : "taslak";
+                if (d === k.durum) return;
+                yeniDurum = d;
+                degisen.push({ alan, etiket: "Kayıt durumu", eski: durumAdi(k.durum), yeni: durumAdi(d), tarih });
+                return;
+            }
             const soru = SORULAR.find((s) => s.id === alan);
             const eski = String(k.cevaplar[alan] ?? "").trim();
             const temiz = String(deger ?? "").replace(/\s+/g, " ").trim();
@@ -3819,25 +3833,109 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             ...depoKaydi(k),
             orijinal: k.orijinal || kopya(k.cevaplar),
             orijinalTarih: k.orijinal ? k.orijinalTarih : k.guncellenmeTarihi,
+            orijinalDurum: k.orijinal ? (k.orijinalDurum ?? k.durum) : k.durum,
+            durum: yeniDurum,
             cevaplar: yeni,
             guncellenmeTarihi: tarih,
             duzeltmeler: [...(k.duzeltmeler || []), ...degisen]
         };
     }
 
-    async function birimDuzeltmeleriniUygula(liste) {
+    const birimDuzeltmeleriniUygula = (liste) =>
+        kayitlariDuzelt(liste.map(({ k, bolum, departman }) => ({ k, degerler: { bolum, departman } })), "bölüm / departman cevabı");
+
+    // ---- tabloda (toplu) düzenleme ----
+    // Kişiler tablosu düzenlenebilir hale gelir; değişiklikler "Kaydet" ile panel düzeltmesi olarak yazılır.
+    // Kaydedilmemiş değerler durum.duzenTaslak'ta tutulur (filtre / sıralama değişse de kaybolmaz).
+    const DUZEN_ALANLARI = [
+        { id: "personel_ismi", ad: "Personel" }, { id: "unvan_pozisyon", ad: "Ünvan" }, { id: "bolum", ad: "Bölüm" }, { id: "departman", ad: "Departman" },
+        { id: "gorusmeci", ad: "Görüşmeci" }, { id: "vardiya", ad: "Vardiya" },
+        { id: "haftalik_gun", ad: "Haftalık gün", secenekler: [["", "-"], ["5", "5"], ["6", "6"]] },
+        { id: "durum", ad: "Durum", secenekler: [["taslak", "Taslak"], ["tamamlandi", "Tamamlandı"]] }
+    ];
+    const kayitDegeri = (k, alan) => (alan === "durum" ? k.durum : String(k.cevaplar[alan] ?? "").trim());
+    const taslakDegeri = (k, alan) => (durum.duzenTaslak[k.id] && alan in durum.duzenTaslak[k.id] ? durum.duzenTaslak[k.id][alan] : kayitDegeri(k, alan));
+    const taslakSayisi = () => Object.values(durum.duzenTaslak).reduce((t, x) => t + Object.keys(x).length, 0);
+
+    function taslakAyarla(id, alan, deger) {
+        const k = kayitlar.find((x) => x.id === id);
+        if (!k) return;
+        const temiz = String(deger ?? "").replace(/\s+/g, " ").trim();
+        const t = { ...(durum.duzenTaslak[id] || {}) };
+        if (temiz === kayitDegeri(k, alan)) delete t[alan]; else t[alan] = temiz;
+        if (Object.keys(t).length) durum.duzenTaslak[id] = t; else delete durum.duzenTaslak[id];
+    }
+
+    function duzenAraciniGuncelle() {
+        const n = taslakSayisi();
+        $("duzenKaydetBtn").textContent = n ? `Kaydet (${n} değişiklik)` : "Kaydet";
+        $("duzenKaydetBtn").disabled = !n;
+        $("duzenSeciliSayac").textContent = `${durum.duzenSecili.size} satır seçili`;
+    }
+
+    function kisiDuzenTablosuCiz(liste) {
+        const siraliListe = siraliKisiler(liste);
+        const oneri = (alan) => [...new Set(kayitlar.map((k) => kayitDegeri(k, alan)).filter(Boolean))].sort(karsilastir);
+        const listeler = DUZEN_ALANLARI.filter((a) => !a.secenekler).map((a) =>
+            `<datalist id="duzenListe-${a.id}">${oneri(a.id).map((v) => `<option value="${esc(v)}"></option>`).join("")}</datalist>`).join("");
+        const hepsiSecili = siraliListe.length && siraliListe.every((k) => durum.duzenSecili.has(k.id));
+        const hucre = (k, a) => {
+            const v = taslakDegeri(k, a.id);
+            const degisti = durum.duzenTaslak[k.id] && a.id in durum.duzenTaslak[k.id];
+            const ortak = `data-duzen-alan="${a.id}" data-duzen-id="${esc(k.id)}" aria-label="${esc(k.ad)} ${esc(a.ad)}" title="${degisti ? `Önceki: ${esc(kayitDegeri(k, a.id) || "boş")}` : ""}"`;
+            const sinif = `input${degisti ? " admin-degisti" : ""}`;
+            if (a.secenekler) {
+                return `<select class="${sinif}" ${ortak}>${a.secenekler.map(([d, ad]) => `<option value="${esc(d)}" ${d === v ? "selected" : ""}>${esc(ad)}</option>`).join("")}</select>`;
+            }
+            return `<input class="${sinif}" ${ortak} list="duzenListe-${a.id}" value="${esc(v)}">`;
+        };
+        $("kisiTablo").innerHTML = `<thead><tr><th><input type="checkbox" data-duzen-hepsi ${hepsiSecili ? "checked" : ""} aria-label="Tümünü seç"></th>
+                ${DUZEN_ALANLARI.map((a) => `<th>${esc(a.ad)}</th>`).join("")}</tr></thead>
+            <tbody>${siraliListe.length ? siraliListe.map((k) => `<tr data-duzen-satir="${esc(k.id)}">
+                <td><input type="checkbox" data-duzen-sec="${esc(k.id)}" ${durum.duzenSecili.has(k.id) ? "checked" : ""} aria-label="${esc(k.ad)} seç"></td>
+                ${DUZEN_ALANLARI.map((a) => `<td>${hucre(k, a)}</td>`).join("")}</tr>`).join("")
+                : `<tr><td colspan="${DUZEN_ALANLARI.length + 1}" class="admin-bos-satir">Filtrelere uyan kişi yok.</td></tr>`}</tbody>
+            ${listeler}`;
+        duzenAraciniGuncelle();
+    }
+
+    function tabloDuzenModu(acik) {
+        if (!acik && taslakSayisi() && !confirm(`${taslakSayisi()} kaydedilmemiş değişiklik silinsin mi?`)) return;
+        durum.tabloDuzen = acik;
+        if (!acik) { durum.duzenTaslak = {}; durum.duzenSecili = new Set(); }
+        $("tabloDuzenArac").classList.toggle("hidden", !acik);
+        $("tabloDuzenBtn").classList.toggle("hidden", acik);
+        ciz();
+    }
+
+    // Birden çok kayda düzeltme yazar (panel düzeltmesi: özgün cevaplar saklanır, geri alınabilir)
+    async function kayitlariDuzelt(liste, mesaj) {
         const tarih = new Date().toISOString();
-        const depolar = liste.map(({ k, bolum, departman }) => alanDuzeltmesi(k, { bolum, departman }, tarih)).filter(Boolean);
-        if (!depolar.length) { mesajGoster("Değişiklik yok."); return; }
+        const depolar = liste.map(({ k, degerler }) => alanDuzeltmesi(k, degerler, tarih)).filter(Boolean);
+        if (!depolar.length) { mesajGoster("Değişiklik yok."); return 0; }
         const harita = new Map(depolar.map((d) => [d.id, d]));
         kayitlar = kayitlar.map((x) => (harita.has(x.id) ? turet(harita.get(x.id)) : x));
         egitimOnbellek = new WeakMap();
         if (dbKullanilabilir) {
             try { await dbYaz(depolar); } catch (e) { dbKullanilabilir = false; mesajGoster("Tarayıcı deposuna yazılamadı; düzeltmeler sayfa kapanınca silinir.", true); }
         }
-        mesajGoster(`${depolar.length} kişinin bölüm / departman cevabı düzeltildi. Kişi detayında "Tümünü geri al" ile geri alınabilir; düzeltilmiş JSON "Düzeltilenleri indir" ile alınır.`);
+        mesajGoster(`${depolar.length} kişinin ${mesaj} düzeltildi. Kişi detayında "Tümünü geri al" ile geri alınabilir; düzeltilmiş JSON "Düzeltilenleri indir" ile alınır.`);
         ciz();
+        return depolar.length;
     }
+
+    async function tabloDuzenKaydet() {
+        const liste = Object.entries(durum.duzenTaslak).map(([id, degerler]) => ({ k: kayitlar.find((x) => x.id === id), degerler })).filter((x) => x.k);
+        if (!liste.length) return;
+        if (!confirm(`${liste.length} kişide ${taslakSayisi()} değişiklik kaydedilsin mi? (Kişi detayından geri alınabilir.)`)) return;
+        durum.duzenTaslak = {};
+        durum.duzenSecili = new Set();
+        durum.tabloDuzen = false;
+        $("tabloDuzenArac").classList.add("hidden");
+        $("tabloDuzenBtn").classList.remove("hidden");
+        await kayitlariDuzelt(liste, "cevabı tabloda");
+    }
+
 
     function orgYapi(liste) {
         void liste;
@@ -4144,7 +4242,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // Düzeltmeler yalnızca paneldeki kopyaya yazılır. İlk düzeltmede özgün cevaplar saklanır,
     // her değişiklik kayda geçer; düzeltilmiş kayıt JSON olarak görüşme paneline geri yüklenebilir.
     const DEPO_ALANLARI = ["id", "form_tarihi", "durum", "guncellenmeTarihi", "olusturulmaTarihi", "sonBolum", "cevaplar", "kaynak",
-        "orijinal", "orijinalTarih", "duzeltmeler"];
+        "orijinal", "orijinalTarih", "orijinalDurum", "duzeltmeler"];
     const depoKaydi = (k) => Object.fromEntries(DEPO_ALANLARI.filter((a) => k[a] !== undefined).map((a) => [a, k[a]]));
     const kopya = (v) => JSON.parse(JSON.stringify(v ?? null));
     const metinKisalt = (m, n = 160) => (String(m).length > n ? `${String(m).slice(0, n - 1)}…` : String(m));
@@ -4262,7 +4360,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
 
     function duzenModu(acik) {
         durum.duzenle = acik;
-        ["detayDuzenleBtn", "detayJsonBtn", "detayWordBtn", "detayKaldirBtn"].forEach((id) => $(id).classList.toggle("hidden", acik));
+        ["detayDuzenleBtn", "detayJsonBtn", "detayWordBtn", "detayPdfBtn", "detayKaldirBtn"].forEach((id) => $(id).classList.toggle("hidden", acik));
         ["detayKaydetBtn", "detayVazgecBtn"].forEach((id) => $(id).classList.toggle("hidden", !acik));
         if (durum.detayId) detayIcerikCiz(kayitlar.find((x) => x.id === durum.detayId));
         $(acik ? "detayKaydetBtn" : "detayDuzenleBtn").focus();
@@ -4311,8 +4409,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const depo = depoKaydi(k);
         depo.cevaplar = k.orijinal;
         depo.guncellenmeTarihi = k.orijinalTarih || "";
+        if (k.orijinalDurum) depo.durum = k.orijinalDurum;
         delete depo.orijinal;
         delete depo.orijinalTarih;
+        delete depo.orijinalDurum;
         delete depo.duzeltmeler;
         await kaydiGuncelle(depo);
         detayAc(depo.id);
@@ -4340,7 +4440,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             id: k.id,
             panel: {
                 kaynak: k.kaynak,
-                ...(k.duzeltmeler?.length ? { orijinal: k.orijinal, orijinalTarih: k.orijinalTarih || "", duzeltmeler: k.duzeltmeler } : {})
+                ...(k.duzeltmeler?.length ? { orijinal: k.orijinal, orijinalTarih: k.orijinalTarih || "", ...(k.orijinalDurum ? { orijinalDurum: k.orijinalDurum } : {}), duzeltmeler: k.duzeltmeler } : {})
             }
         };
     }
@@ -4484,6 +4584,51 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         }
     });
 
+    // Tabloda düzenleme
+    $("tabloDuzenBtn").addEventListener("click", () => tabloDuzenModu(true));
+    $("duzenVazgecBtn").addEventListener("click", () => tabloDuzenModu(false));
+    $("duzenKaydetBtn").addEventListener("click", () => tabloDuzenKaydet().catch((e) => alert("Kaydedilemedi: " + e.message)));
+    $("duzenAlanSec").innerHTML = DUZEN_ALANLARI.map((a) => `<option value="${a.id}">${esc(a.ad)}</option>`).join("");
+    const topluDegerAlani = () => {
+        const a = DUZEN_ALANLARI.find((x) => x.id === $("duzenAlanSec").value);
+        $("duzenDegerSar").innerHTML = a.secenekler
+            ? `<select id="duzenDeger" class="input" aria-label="Yeni değer">${a.secenekler.map(([d, ad]) => `<option value="${esc(d)}">${esc(ad)}</option>`).join("")}</select>`
+            : `<input id="duzenDeger" class="input" list="duzenListe-${a.id}" placeholder="Yeni değer (boş bırakılırsa alan silinir)" aria-label="Yeni değer">`;
+    };
+    topluDegerAlani();
+    $("duzenAlanSec").addEventListener("change", topluDegerAlani);
+    $("duzenUygulaBtn").addEventListener("click", () => {
+        const alan = $("duzenAlanSec").value;
+        const deger = $("duzenDeger").value;
+        const gorunen = new Set(filtreliKayitlar().map((k) => k.id));
+        const hedef = [...durum.duzenSecili].filter((id) => gorunen.has(id));
+        if (!hedef.length) { alert("Önce tablodan satır seçin."); return; }
+        hedef.forEach((id) => taslakAyarla(id, alan, deger));
+        ciz();
+    });
+    $("kisiTablo").addEventListener("input", (e) => {
+        const g = e.target.closest("[data-duzen-alan]");
+        if (!g) return;
+        taslakAyarla(g.dataset.duzenId, g.dataset.duzenAlan, g.value);
+        const k = kayitlar.find((x) => x.id === g.dataset.duzenId);
+        g.classList.toggle("admin-degisti", !!(durum.duzenTaslak[g.dataset.duzenId] && g.dataset.duzenAlan in durum.duzenTaslak[g.dataset.duzenId]));
+        g.title = g.classList.contains("admin-degisti") && k ? `Önceki: ${kayitDegeri(k, g.dataset.duzenAlan) || "boş"}` : "";
+        duzenAraciniGuncelle();
+    });
+    $("kisiTablo").addEventListener("change", (e) => {
+        const sec = e.target.closest("[data-duzen-sec]");
+        if (sec) { if (sec.checked) durum.duzenSecili.add(sec.dataset.duzenSec); else durum.duzenSecili.delete(sec.dataset.duzenSec); duzenAraciniGuncelle(); return; }
+        if (e.target.closest("[data-duzen-hepsi]")) {
+            const ids = siraliKisiler(filtreliKayitlar()).map((k) => k.id);
+            if (e.target.checked) ids.forEach((id) => durum.duzenSecili.add(id)); else ids.forEach((id) => durum.duzenSecili.delete(id));
+            ciz();
+            return;
+        }
+        const g = e.target.closest("select[data-duzen-alan]");
+        if (g) { taslakAyarla(g.dataset.duzenId, g.dataset.duzenAlan, g.value); g.classList.toggle("admin-degisti", !!(durum.duzenTaslak[g.dataset.duzenId] && g.dataset.duzenAlan in durum.duzenTaslak[g.dataset.duzenId])); duzenAraciniGuncelle(); }
+    });
+    window.addEventListener("beforeunload", (e) => { if (durum.tabloDuzen && taslakSayisi()) { e.preventDefault(); e.returnValue = ""; } });
+
     $("soruSecim").addEventListener("change", (e) => { durum.soruId = e.target.value; durum.secilenDeger = null; ciz(); });
     $("bosGizle").addEventListener("change", (e) => { durum.bosGizle = e.target.checked; ciz(); });
     $("soruIcerik").addEventListener("click", (e) => {
@@ -4508,6 +4653,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             document.querySelector('[data-sekme="kisiler"]').click();
             return;
         }
+        const duzenleAc = e.target.closest("[data-duzenle-ac]");
+        if (duzenleAc) { detayAc(duzenleAc.dataset.duzenleAc); duzenModu(true); return; }
         const isealGrup = e.target.closest("[data-iseal-grup]");
         if (isealGrup) { durum.iseAlimGrup = isealGrup.dataset.isealGrup; durum.iseAlimSecim = null; ciz(); return; }
         const isealAc = e.target.closest("[data-iseal-ac]");
