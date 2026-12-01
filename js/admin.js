@@ -5008,6 +5008,97 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         mesajGoster(`${unvanlar.length} ünvanın değerleme hazırlık dosyası tek Word dosyasına indirildi (filtreler uygulandı).`);
     }
 
+    // ---- "Aynı iş" testi (F-02 13.3; Uygulayıcı El Kitabı 2.2): amaç, çıktı/KPI, yetki/onay, koşullar,
+    // zorunlu nitelikler. 5/5 aynı iş · 3–4 varyant · ≤2 ayrı iş. Eski formun cevaplarıyla otomatik ön testtir;
+    // "?" = bir tarafta veri yok. Sonucu analist ve birinci yönetici teyit eder.
+    const kumeBenzerligi = (a, b) => { const x = new Set(a), y = new Set(b); if (!x.size && !y.size) return null; let o = 0; x.forEach((v) => { if (y.has(v)) o++; }); return o / (x.size + y.size - o); };
+    let aynisOnbellek = new WeakMap();
+    function aynisProfili(k) {
+        if (aynisOnbellek.has(k)) return aynisOnbellek.get(k);
+        const c = k.cevaplar, kr = kisiKriterleri(k);
+        const gorevMetni = gorevSatirlari([k]).map((s) => s.metin).join(" ");
+        const ciktiMetni = [c.ciktilar, ...(c.giden_belgeler || []).map((r) => r?.belge), c.performans_gostergeleri].filter(metinVar).join(" ");
+        const p = {
+            amac: metinVar(c.rol_amaci) ? kelimeKumesi(c.rol_amaci) : null,
+            gorev: gorevMetni.trim() ? kelimeKumesi(gorevMetni) : null,
+            cikti: ciktiMetni.trim() ? kelimeKumesi(ciktiMetni) : null,
+            yetki: (c.yetkiler || []).filter((y) => y !== "y_diger"),
+            faktor: kr.faktorler, fiziksel: kr.fiziksel,
+            egitim: kr.egitim, sertifika: kr.sertifikalar, sertifikaCevap: kr.sertifikaCevap
+        };
+        aynisOnbellek.set(k, p);
+        return p;
+    }
+    const AYNIS_KRITERLERI = ["Amaç", "Çıktı / KPI", "Yetki / onay", "Koşullar", "Nitelikler"];
+    function aynisTesti(a, b) {
+        const x = aynisProfili(a), y = aynisProfili(b);
+        // Eşikler 48 görüşmede aynı ünvanlı ve farklı departmanlı çiftlerin benzerlik dağılımına göre seçildi:
+        // görev içeriği (Jaccard) aynı ünvanda medyan 0,17, farklı departmanda 0,06 (90. yüzdelik 0,13)
+        const ortusme = (a, b) => { let o = 0; a.forEach((w) => { if (b.has(w)) o++; }); return o / Math.min(a.size, b.size); };
+        const amacB = x.amac?.size && y.amac?.size ? ortusme(x.amac, y.amac) : null;
+        const gorevB = x.gorev && y.gorev ? benzerlik(x.gorev, y.gorev) : null;
+        const amac = amacB == null && gorevB == null ? null : (amacB ?? 0) >= 0.3 || (gorevB ?? 0) >= 0.13;
+        const cikti = x.cikti && y.cikti ? benzerlik(x.cikti, y.cikti) >= 0.1 : null;
+        const yetkiB = x.yetki.length || y.yetki.length ? kumeBenzerligi(x.yetki, y.yetki) : null;
+        const yetki = yetkiB == null ? null : yetkiB >= 0.5;
+        const faktorB = kumeBenzerligi(x.faktor, y.faktor);
+        const fizikselYakin = x.fiziksel == null || y.fiziksel == null ? true : Math.abs(x.fiziksel - y.fiziksel) <= 25;
+        const kosul = faktorB == null ? null : faktorB >= 0.5 && fizikselYakin;
+        const sertB = x.sertifikaCevap && y.sertifikaCevap ? (kumeBenzerligi(x.sertifika, y.sertifika) ?? 1) : null;
+        const nitelik = x.egitim == null || y.egitim == null ? null : x.egitim === y.egitim && (sertB == null || sertB >= 0.5);
+        const durumlar = [amac, cikti, yetki, kosul, nitelik];
+        const puan = durumlar.filter((d) => d === true).length;
+        const bilinmeyen = durumlar.filter((d) => d == null).length;
+        const sonuc = puan === 5 ? "Aynı iş" : puan >= 3 ? "Varyant" : puan + bilinmeyen >= 3 ? "Kesinleşmedi" : "Ayrı iş";
+        return { durumlar, puan, bilinmeyen, sonuc };
+    }
+    const aynisIsaret = (d) => (d === true ? { t: "✓", h: "✓", s: "admin-sayi" } : d === false ? { t: "✗", h: "✗", s: "admin-sayi" } : { t: "?", h: '<span class="admin-not">?</span>', s: "admin-sayi" });
+    const aynisSonucHucre = (r) => ({ t: r.sonuc, h: `<strong>${esc(r.sonuc)}</strong>${r.bilinmeyen ? ` <span class="admin-not">(${r.bilinmeyen} bilinmiyor)</span>` : ""}` });
+
+    function degerlemeAynis(liste) {
+        const unvanlar = degerlemeUnvanlari(liste);
+        // Ünvan içi: her kişi çifti
+        const icCiftler = [], ozet = [];
+        unvanlar.filter((u) => u.kisiler.length >= 2).forEach((u) => {
+            const ks = siraliKisiler(u.kisiler);
+            const sonuclar = [];
+            ks.forEach((a, i) => ks.slice(i + 1).forEach((b) => { const r = aynisTesti(a, b); sonuclar.push(r); icCiftler.push({ u, a, b, r }); }));
+            const enDusuk = Math.min(...sonuclar.map((r) => r.puan));
+            const karar = sonuclar.every((r) => r.sonuc === "Aynı iş") ? "Tek iş tanımı" : sonuclar.some((r) => r.sonuc === "Ayrı iş") ? "Ayrı işler olabilir; ayrıştırılmalı"
+                : sonuclar.some((r) => r.sonuc === "Kesinleşmedi") ? "Veri eksik; görüşmede netleştirilmeli" : "Varyantlı tek iş tanımı";
+            ozet.push([u.baslik, sayiHucresi(u.kisiler.length), sayiHucresi(sonuclar.length), { t: String(enDusuk), h: `${enDusuk}/5`, s: "admin-sayi" }, karar]);
+        });
+        // Farklı ünvanlar: aynı kademe ve departmanda 4/5 ve üstü → unvan standardizasyonu / aynı iş adayı
+        const capraz = [];
+        const kisiler = siraliKisiler(liste);
+        kisiler.forEach((a, i) => kisiler.slice(i + 1).forEach((b) => {
+            const ua = grupDegeri(a, "unvan_pozisyon"), ub = grupDegeri(b, "unvan_pozisyon");
+            if (!ua || !ub || ua === ub || kademe(a) !== kademe(b) || grupDegeri(a, "departman") !== grupDegeri(b, "departman")) return;
+            const r = aynisTesti(a, b);
+            if (r.puan >= 4) capraz.push({ a, b, ua, ub, r });
+        }));
+        const ciftSatir = ({ a, b, r }, onEk) => [...onEk, kisiHucre(a), kisiHucre(b), ...r.durumlar.map(aynisIsaret), { t: String(r.puan), h: `${r.puan}/5`, s: "admin-sayi" }, aynisSonucHucre(r)];
+        const ciftBaslik = ["Kişi 1", "Kişi 2", ...AYNIS_KRITERLERI, "Puan", "Sonuç"];
+        const icSatirlar = icCiftler.sort((x, y) => karsilastir(x.u.baslik, y.u.baslik) || x.r.puan - y.r.puan).map((c) => ciftSatir(c, [c.u.baslik]));
+        const caprazSatirlar = capraz.sort((x, y) => y.r.puan - x.r.puan || karsilastir(x.ua, y.ua)).map((c) => ciftSatir(c, [`${c.ua} ↔ ${c.ub}`]));
+        const sayac = (s) => icCiftler.filter((c) => c.r.sonuc === s).length;
+        return {
+            html: `<div class="admin-vurgu-kutu">"Aynı iş" testi (F-02 13.3): amaç, çıktı / KPI, yetki / onay, koşullar ve zorunlu nitelikler karşılaştırılır.
+                    <strong>5/5 aynı iş · 3–4 varyant · ≤2 ayrı iş.</strong> Ünvan içi ${icCiftler.length} çiftten ${sayac("Aynı iş")} aynı iş, ${sayac("Varyant")} varyant,
+                    ${sayac("Ayrı iş")} ayrı iş, ${sayac("Kesinleşmedi")} veri eksik. Farklı ünvanlarda ${capraz.length} çift aynı işe benziyor.</div>
+                <p class="admin-not">Otomatik ön testtir: amaç cümlesi ya da görev içeriği örtüşmesi, çıktı ve gösterge ifadeleri, işaretlenen yetkiler, ortam faktörleri ve fiziksel çaba,
+                    asgari eğitim düzeyi ve sertifikalar karşılaştırılır. "?" bir tarafta veri olmadığını gösterir. Karar analist ve birinci yöneticiyle verilir;
+                    aynı iş çıkan pozisyonlar tek iş tanımı ve tek değerleme dosyasıyla yürütülür.</p>
+                ${altBaslik("Ünvan bazında karar", "en az 2 görüşmeli ünvanlar")}
+                ${tabloHtml(["Ünvan", "Görüşme", "Karşılaştırılan çift", "En düşük puan", "Öneri"], ozet, "En az 2 görüşmeli ünvan yok.")}
+                ${altBaslik("Ünvan içi karşılaştırma", "her kişi çifti")}
+                ${tabloHtml(["Ünvan", ...ciftBaslik], icSatirlar, "Karşılaştırılacak çift yok.")}
+                ${altBaslik("Farklı ünvanlarda aynı iş adayları", "aynı kademe ve departman, 4/5 ve üstü; unvan standardizasyonu için Ad Eşleme'ye bakın")}
+                ${tabloHtml(["Ünvanlar", ...ciftBaslik], caprazSatirlar, "Aday yok.")}`,
+            csv: csvVerisi(["Ünvan", ...ciftBaslik], icSatirlar)
+        };
+    }
+
     const ANALIZLER = {
         yuk: [{ id: "kisi", ad: "Kişi bazında", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
             { id: "birim", ad: "Birim özeti", fn: yukBirimAnalizi }],
@@ -5015,7 +5106,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
         tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi }],
-        degerleme: [{ id: "ozet", ad: "Kanıt durumu", fn: degerlemeOzet }, { id: "unvan", ad: "Faktör sinyalleri (ünvan)", fn: degerlemeUnvan }],
+        degerleme: [{ id: "ozet", ad: "Kanıt durumu", fn: degerlemeOzet }, { id: "unvan", ad: "Faktör sinyalleri (ünvan)", fn: degerlemeUnvan },
+            { id: "aynis", ad: "Aynı iş testi", fn: degerlemeAynis }],
         isanaliz: [{ id: "ozet", ad: "Özet", fn: isAnalizOzet }, { id: "gorev", ad: "Görev dağılımı (5.1, 5.4)", fn: isAnalizGorevDagilimi },
             { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
