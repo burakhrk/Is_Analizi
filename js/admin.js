@@ -5250,6 +5250,75 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // ---- Kişi başına ayrı PDF, tek zip: yazdırma görünümü html2canvas ile çizilir, jsPDF ile A4 sayfalara bölünür ----
+    // Sayfa sonları soru / tablo satırı sınırlarına denk getirilir; görüntü tabanlı PDF'tir (metin seçilemez).
+    async function kisiPdfVerisi(kayit) {
+        const sahne = document.createElement("div");
+        sahne.className = "pdf-sahne";
+        sahne.innerHTML = kayitYazdirmaHtml(kayit);
+        document.body.appendChild(sahne);
+        try {
+            const W = sahne.offsetWidth, toplam = sahne.scrollHeight;
+            const genislikMm = 186, yukseklikMm = 273; // A4, 12 mm kenar boşluğu
+            const sayfaH = Math.floor((W * yukseklikMm) / genislikMm);
+            const ust = sahne.getBoundingClientRect().top;
+            const sinirlar = [...sahne.querySelectorAll("h2, .pv-item, tbody tr:not(:first-child)")].map((el) => el.getBoundingClientRect().top - ust).filter((t) => t > 0).sort((a, b) => a - b);
+            const olcek = 1.5; // yaklaşık 144 dpi: okunaklı, sayfa başı ~100 KB
+            const tuval = await html2canvas(sahne, { scale: olcek, backgroundColor: "#ffffff", logging: false, windowWidth: W, scrollX: 0, scrollY: 0 });
+            const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+            let bas = 0, sayfa = 0;
+            while (bas < toplam - 1) {
+                let son = bas + sayfaH;
+                if (son < toplam) {
+                    const aday = sinirlar.filter((t) => t > bas + sayfaH * 0.3 && t <= son);
+                    if (aday.length) son = aday.at(-1);
+                } else son = toplam;
+                const parca = document.createElement("canvas");
+                parca.width = tuval.width;
+                parca.height = Math.max(1, Math.ceil((son - bas) * olcek));
+                parca.getContext("2d").drawImage(tuval, 0, Math.floor(bas * olcek), tuval.width, parca.height, 0, 0, tuval.width, parca.height);
+                if (sayfa) pdf.addPage();
+                pdf.addImage(parca.toDataURL("image/jpeg", 0.72), "JPEG", 12, 12, genislikMm, ((son - bas) * genislikMm) / W);
+                bas = son;
+                sayfa++;
+            }
+            const n = pdf.getNumberOfPages();
+            for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(`${i} / ${n}`, 198, 290, { align: "right" }); }
+            return pdf.output("arraybuffer");
+        } finally {
+            sahne.remove();
+        }
+    }
+
+    async function kisiPdfZipIndir() {
+        const liste = siraliKisiler(filtreliKayitlar());
+        if (!liste.length) return;
+        if (typeof html2canvas !== "function" || !window.jspdf?.jsPDF) { alert("PDF kütüphanesi yüklenemedi."); return; }
+        const dugme = $("kisiPdfZipBtn");
+        dugme.disabled = true;
+        const eskiMetin = dugme.textContent;
+        try {
+            const zip = new PizZip();
+            const adlar = new Set();
+            for (let i = 0; i < liste.length; i++) {
+                const k = liste[i];
+                dugme.textContent = `PDF ${i + 1}/${liste.length}…`;
+                mesajGoster(`PDF hazırlanıyor: ${i + 1} / ${liste.length} (${k.ad})`);
+                await new Promise((r) => setTimeout(r, 0));
+                const kayit = { form_tarihi: k.form_tarihi, cevaplar: k.cevaplar };
+                let ad = kayitDosyaAdi(kayit).replace(/\.json$/, "");
+                for (let j = 2; adlar.has(ad); j++) ad = `${kayitDosyaAdi(kayit).replace(/\.json$/, "")}-${j}`;
+                adlar.add(ad);
+                zip.file(`${ad}.pdf`, await kisiPdfVerisi(kayit));
+            }
+            saveAs(zip.generate({ type: "blob", mimeType: "application/zip" }), `is-analizi-formlari-pdf-${liste.length}-kisi-${bugun()}.zip`);
+            mesajGoster(`${liste.length} kişinin formu ayrı PDF olarak tek zip dosyasına indirildi (filtreler uygulandı).`);
+        } finally {
+            dugme.disabled = false;
+            dugme.textContent = eskiMetin;
+        }
+    }
+
     const ANALIZLER = {
         yuk: [{ id: "kisi", ad: "Kişi bazında", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
             { id: "birim", ad: "Birim özeti", fn: yukBirimAnalizi }],
@@ -5971,6 +6040,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         if (liste.length > 15 && !confirm(`${liste.length} kişinin formu tek PDF'e hazırlanacak (her kişi ayrı sayfada başlar). Devam edilsin mi?`)) return;
         kayitlariYazdir(liste.map((k) => ({ form_tarihi: k.form_tarihi, cevaplar: k.cevaplar })), `is-analizi-formlari-${liste.length}-kisi-${bugun()}`);
     });
+    $("kisiPdfZipBtn").addEventListener("click", () => kisiPdfZipIndir().catch((e) => { console.error(e); alert("PDF'ler hazırlanamadı: " + e.message); }));
     $("detayDuzenleBtn").addEventListener("click", () => duzenModu(true));
     $("detayVazgecBtn").addEventListener("click", () => duzenModu(false));
     $("detayKaydetBtn").addEventListener("click", () => duzeltmeyiKaydet().catch((e) => alert("Kaydedilemedi: " + e.message)));

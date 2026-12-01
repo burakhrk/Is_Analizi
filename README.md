@@ -170,7 +170,11 @@ gizlenir (metin ve CSV dahil). İşaretler doğrulanmamış beyandır; İK / eti
 süreciyle ele alınmalıdır.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
-sayfada) aktarılır. **Toplu JSON indir** paneldeki tüm kişileri (filtreler
+sayfada) aktarılır. **Toplu PDF** filtrelenen formları tarayıcının yazdırma penceresiyle
+tek PDF'te verir; **Kişi başı PDF (zip)** her kişinin formunu ayrı bir PDF dosyası olarak
+tek zip'e koyar (A4, sayfa sonları soru ve tablo satırı aralarında, sayfa numaralı;
+html2canvas + jsPDF ile tarayıcıda üretilir, görüntü tabanlıdır, 48 kişi ≈ 20 sn / 70 MB).
+**Toplu JSON indir** paneldeki tüm kişileri (filtreler
 uygulanmadan) tek dosyaya yedekler; dosya görüşme paneline de yüklenebilir, analiz
 paneline geri yüklenince panel düzeltmeleri de geri gelir. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda
 (`is_analizi_analiz`) tutulur; görüşme kayıtlarına yazılmaz.

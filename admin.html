@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#2563eb">
     <title>Analiz Paneli</title>
     <link rel="stylesheet" href="css/style.css?v=17">
-    <link rel="stylesheet" href="css/admin.css?v=23">
+    <link rel="stylesheet" href="css/admin.css?v=24">
 </head>
 <body>
     <div class="app-shell">
@@ -63,6 +63,7 @@
                                 </select>
                             </label>
                             <button id="topluPdfBtn" class="button secondary small" type="button" title="Filtrelenen kişilerin formları, her biri ayrı sayfada; yazdırma penceresinde 'PDF olarak kaydet' seçin">Toplu PDF</button>
+                            <button id="kisiPdfZipBtn" class="button secondary small" type="button" title="Filtrelenen kişilerin her biri ayrı PDF dosyası; hepsi tek zip içinde">Kişi başı PDF (zip)</button>
                             <button id="excelBtn" class="button secondary small" type="button" title="Filtrelenen kişilerin tüm cevapları; tablolar ayrı sayfalarda">Excel dökümü (.xlsx)</button>
                             <button id="filtreTemizleBtn" class="button ghost small" type="button">Filtreleri temizle</button>
                         </div>
@@ -329,10 +330,12 @@
     <script src="js/vendor/pizzip.min.js"></script>
     <script src="js/vendor/docxtemplater.js"></script>
     <script src="js/vendor/FileSaver.min.js"></script>
+    <script src="js/vendor/html2canvas.min.js"></script>
+    <script src="js/vendor/jspdf.umd.min.js"></script>
     <script src="js/questions.js?v=13"></script>
     <script src="js/storage.js?v=13"></script>
     <script src="js/word-export.js?v=14"></script>
     <script src="js/print.js?v=11"></script>
-    <script src="js/admin.js?v=67"></script>
+    <script src="js/admin.js?v=70"></script>
 </body>
 </html>
