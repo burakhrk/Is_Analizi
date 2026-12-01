@@ -95,6 +95,17 @@ bazında kaç görüşmenin hangi kriteri istediğini gösterir: yarısı ve üs
 "Zorunlu (öneri)" / "Temel", daha azı "Tercih"; veri eksikleri ve görüş ayrılıkları
 işaretlenir. Görev tanımı belgesi bu kriterleri ve çalışma koşullarını içerir;
 kademe bazında da üretilir ve tüm ünvanlar / kademeler tek Word dosyasına indirilebilir.
+Belge, KILIÇ standart iş tanımı (F-04) yapısını izler: kişi adı içermez, en çok 12 görev
+ve toplamı %100 zaman payı, temel çıktılar, başarı ölçütleri, yetki sınırları,
+iç / dış arayüzler, gerekli nitelikler, çalışma koşulları, mevzuat temas noktaları,
+otomatik iş tanımı kontrol listesi (El Kitabı 5.1) ve imza alanları.
+**Değerleme Hazırlığı** sekmesi her ünvan için 15 değerleme faktörünün (F01–F15)
+görüşmeden çıkan sinyalini, kanıt sınıfını (görüşme = D, beyan) ve komitenin
+arayacağı kanıtı gösterir; eski formun faktör eşlemesi İş Analizi Uygulayıcı El
+Kitabı 1.1'den alınır. Seviye önermez. Ünvan bazında ya da toplu Word (komite kopyası,
+kişi adı yok) indirilebilir. **İşin Analizi > Özet** bu bölümün değerlemeye girmediğini
+belirtir, 3 kişiden küçük bölümlerin oranlarını gizler ve personel ihtiyacını işin
+fiziksel gereği (palet, buz, taşıma) üzerinden sayar.
 **Eğitim** sekmesi eğitim ihtiyaçlarını çıkarır: İSG (risk, ortam koşulu, ekipman),
 hijyen ve kalite sistemleri, olası hatalardan mesleki konular (kurum dışına yansıyan,
 giderilemeyen ya da yalnızca kişinin fark ettiği hatalar yüksek öncelik), uyum süresi,

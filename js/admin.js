@@ -46,6 +46,7 @@
         altSekme: {},
         analizCsv: {},
         tanimSecim: null,
+        degerSecim: null,
         duzenle: false,
         sozlukAlan: "departman",
         sureEsasi: "olcekli",
@@ -4831,6 +4832,182 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     // ---- analiz sekmeleri ----
+    // =====================================================================
+    // Değerleme hazırlığı: görüşme cevaplarından 15 faktör için kanıt özeti (İş Değerleme El Kitabı;
+    // İş Analizi Uygulayıcı El Kitabı 1.1 ve 6). Seviye (L1–L5) önermez; seviye komitenindir.
+    // Görüşme beyanı "D" sınıfı kanıttır; L4–L5 için A/B (belge, kayıt) + C (gözlem) gerekir.
+    // =====================================================================
+    const metinVar = (v) => { const s = String(v ?? "").trim(); return !!s && !YOK_DEGER.test(s) && !anlamsizMi(s); };
+    const tabloVar = (c, alan, sutun) => (Array.isArray(c[alan]) ? c[alan] : []).filter((r) => metinVar(r?.[sutun]));
+    const DEGERLEME_FAKTORLERI = [
+        { id: "F01", ad: "Eğitim ve Teknik Bilgi", agirlik: "7,0", kaynak: "4.1, 4.3",
+            soru: "Rolü güvenli ve doğru icra etmek için gerekli formel eğitim ve teknik bilgi derinliği nedir?",
+            kanit: "Görev tanımındaki zorunlu nitelik, SOP / iş talimatı, eğitim planı, mesleki yeterlilik gereği" },
+        { id: "F02", ad: "Dijital / Sistem / Ekipman Yetkinliği", agirlik: "2,5", kaynak: "2.6, 4.4",
+            soru: "Rol hangi seviyede sistem, otomasyon, ölçüm cihazı veya ERP kullanımı gerektiriyor?",
+            kanit: "Sistem erişim yetkileri, kullanılan cihaz / yazılım listesi, rapor örnekleri" },
+        { id: "F03", ad: "Sertifikasyon ve Yetkilendirme", agirlik: "4,5", kaynak: "4.2",
+            soru: "Rolün yürütülmesi için hangi zorunlu sertifika, lisans veya yasal yetkilendirme gerekir?",
+            kanit: "Zorunlu sertifika listesi, mevzuat gereği, yetki yazıları, atama belgeleri" },
+        { id: "F04", ad: "Deneyim / Ustalık", agirlik: "4,5", kaynak: "6.1, 6.2",
+            soru: "Rolün güvenli ve kaliteli icrası için ne seviyede işe özgü deneyim gerekir?",
+            kanit: "Rol gereklilikleri, yetkinlik matrisi, eğitim / yetiştirme planı, ilan şartları" },
+        { id: "F05", ad: "Problem Çözme ve Analiz", agirlik: "9,0", kaynak: "7.1, 7.2, 11",
+            soru: "Rol standart dışı durumları ne ölçüde analiz eder ve kök neden çözümü üretir?",
+            kanit: "KPI ve kök neden kayıtları, CAPA / uygunsuzluk dosyaları, son 12 ayda çözülen 2–3 gerçek problem örneği" },
+        { id: "F06", ad: "Karar Verme ve Otonomi", agirlik: "10,0", kaynak: "2.2, 3.6, 3.7",
+            soru: "Rolün verdiği kararların bağımsızlığı ve geri döndürülemezliği ne düzeydedir?",
+            kanit: "Onay matrisi, delegasyon / yetki tablosu, bütçe limitleri, karar örnekleri" },
+        { id: "F07", ad: "Sonuç / Üretim / Servis Sorumluluğu", agirlik: "8,0", kaynak: "2.5, 2.8, 3.1.2",
+            soru: "Rol üretim, kalite, servis veya çıktı KPI'larından hangilerinden sorumludur?",
+            kanit: "KPI sahipliği (PER-Y01 karne / kişisel KPI kartı), üretim ve kalite raporları, servis seviyeleri" },
+        { id: "F08", ad: "Finansal + Yasal / Mevzuat + Çevresel Uyum", agirlik: "12,0", kaynak: "3.7, 4.7, 7.3",
+            soru: "Rolün mevzuat, denetim, çevre, bütçe veya izin süreçlerinde hesap verebilirliği nedir?",
+            kanit: "Denetim kayıtları, bütçe sahipliği, izin süreçleri, SUBİS, nakil / menşe, teknik şartname, görev tanımındaki mevzuat temas noktası" },
+        { id: "F09", ad: "İnsan Yönetimi / Gözetim", agirlik: "7,0", kaynak: "9.1–9.4, 3.7",
+            soru: "Rolün ekip yönetimi, vardiya planlama ve performans yönetimi sorumluluğu nedir?",
+            kanit: "Organizasyon şeması, ekip sayısı (doğrudan / dolaylı), vardiya planı, performans / disiplin yetkisi" },
+        { id: "F10", ad: "Koordinasyon ve İletişim", agirlik: "6,0", kaynak: "8.1, 8.4",
+            soru: "Rolün fonksiyonlar arası koordinasyon ve iletişim ihtiyacı ne düzeydedir?",
+            kanit: "Toplantı akışları, raporlama hatları, süreç arayüzleri, iç / dış kontaklar" },
+        { id: "F11", ad: "Temsil ve Müşteri / Tedarikçi Yönetimi", agirlik: "3,5", kaynak: "8.2, 3.7",
+            soru: "Rol dış paydaşlarla ne düzeyde bağlayıcı temas ve temsil kurar?",
+            kanit: "Denetim tutanakları, müşteri / tedarikçi temas kayıtları, resmî temsil görevi, sözleşme yetkisi" },
+        { id: "F12", ad: "Dikkat, Hata Etkisi ve Güvenlik Kritiklik", agirlik: "7,0", kaynak: "4.7.1, 4.6 riskler",
+            soru: "Hata yapıldığında iş kazası, ürün güvenliği, çevre veya itibar etkisi ne olur?",
+            kanit: "Risk değerlendirmesi, olay / kaza kayıtları, kritik kontrol noktaları (HACCP / CCP), biyogüvenlik prosedürü" },
+        { id: "F13", ad: "Zihinsel Çaba ve Tempo", agirlik: "6,0", kaynak: "3.5, 11",
+            soru: "Rol sürekli dikkat, çoklu takip ve yoğun dönem yükü açısından hangi seviyededir?",
+            kanit: "İş yükü verisi, dönemsel dalgalanma, vardiya akışı, eş zamanlı takip edilen iş sayısı" },
+        { id: "F14", ad: "Fiziksel Çaba ve El Becerisi", agirlik: "4,5", kaynak: "3.5",
+            soru: "Rolün fiziksel efor, koordinasyon ve el becerisi ihtiyacı ne düzeydedir?",
+            kanit: "Saha gözlemi, yük / ekipman bilgisi, risk profili, ergonomi değerlendirmesi" },
+        { id: "F15", ad: "Çalışma Koşulları, Vardiya ve Çevresel Maruziyet", agirlik: "8,5", kaynak: "1 (mesai, nöbet), 4.5, 4.6",
+            soru: "Rolün çalışma ortamı, vardiya yapısı, uzak lokasyon ve çevresel maruziyeti ne düzeydedir?",
+            kanit: "Vardiya planı, lokasyon, KKD gereksinimi, risk profili, konaklama / ulaşım yapısı, Çalışma Koşulları ve Risk Profili Formu (F-05)" }
+    ];
+
+    // Bir ünvanın (kişi grubunun) her faktör için sinyali: { kisi: cevabı olan kişi sayısı, metin }
+    function faktorSinyalleri(ks) {
+        const n = ks.length;
+        const say = (fn) => ks.filter(fn).length;
+        const kac = (x) => `${x}/${n}`;
+        const ilk = (dizi, adet = 3) => dizi.slice(0, adet).join(", ");
+        const ortSayi = (alan) => ort(ks.map((k) => sayiyaCevir(k.cevaplar[alan])));
+        const yetkiSay = (deger) => say((k) => (k.cevaplar.yetkiler || []).includes(deger));
+        const yetkiAd = (deger) => SORULAR.find((s) => s.id === "yetkiler")?.secenekler.find((s) => s.deger === deger)?.etiket || deger;
+        const profil = iseAlimProfili(ks);
+        const oneri = (kr) => profil.satirlar.find((s) => s.kriter === kr)?.oneri || "-";
+        const kos = ks.map(kisiKosullari);
+        const hatalar = ks.flatMap(hataIhtiyaclari);
+        const sistem = enSik(ks.flatMap((k) => (k.cevaplar.sistemler || []).flatMap(listeMaddeleri).map(sistemAdi)));
+        const arac = enSik(ks.flatMap((k) => (k.cevaplar.araclar || []).flatMap(listeMaddeleri)));
+        const belge = enSik(ks.flatMap((k) => (k.cevaplar.lisans_sertifikalar || []).flatMap(listeMaddeleri))).filter((s) => !YOK_DEGER.test(s));
+        const belgeCevap = say((k) => (k.cevaplar.lisans_sertifikalar || []).some((x) => String(x ?? "").trim()));
+        const faktor = new Map();
+        kos.forEach((x) => x.faktorler.forEach((f) => faktor.set(f, (faktor.get(f) || 0) + 1)));
+        const yuksekRisk = kos.filter((x) => (x.kaza ?? 0) >= 6 || (x.meslek ?? 0) >= 6).length;
+        const s = {
+            F01: { kisi: say((k) => metinVar(k.cevaplar.egitim) || metinVar(k.cevaplar.diger_bilgi_beceri)),
+                metin: `Asgari eğitim önerisi: ${oneri("Asgari eğitim düzeyi")} · eğitim cevabı ${kac(say((k) => metinVar(k.cevaplar.egitim)))} · beceri cevabı ${kac(say((k) => metinVar(k.cevaplar.diger_bilgi_beceri)))}` },
+            F02: { kisi: say((k) => (k.cevaplar.sistemler || []).some(metinVar) || (k.cevaplar.araclar || []).some(metinVar)),
+                metin: `${sistem.length} sistem${sistem.length ? ` (${ilk(sistem)})` : ""} · ${arac.length} makine / ekipman${arac.length ? ` (${ilk(arac)})` : ""} · kullanım düzeyi sorulmadı` },
+            F03: { kisi: belgeCevap,
+                metin: belge.length ? `${belge.length} belge: ${ilk(belge, 4)} · zorunluluk dayanağı sorulmadı` : belgeCevap ? "Zorunlu belge belirtilmedi ('yok')" : "-" },
+            F04: { kisi: say((k) => metinVar(k.cevaplar.yeni_deneyim) || metinVar(k.cevaplar.yetkinlik_suresi)),
+                metin: `Deneyim önerisi: ${oneri("Asgari deneyim süresi")} · iş başı eğitim: ${oneri("İş başı eğitim süresi")}` },
+            F05: { kisi: say((k) => metinVar(k.cevaplar.kompleks_ornekler) || metinVar(k.cevaplar.gelistirilen_metotlar) || tabloVar(k.cevaplar, "zor_yanlar", "konu").length),
+                metin: `Problem örneği yazan ${kac(say((k) => metinVar(k.cevaplar.kompleks_ornekler)))} · yöntem geliştiren ${kac(say((k) => metinVar(k.cevaplar.gelistirilen_metotlar)))} · zor yan yazan ${kac(say((k) => tabloVar(k.cevaplar, "zor_yanlar", "konu").length > 0))}` },
+            F06: { kisi: say((k) => (k.cevaplar.yetkiler || []).length || metinVar(k.cevaplar.mevcut_yetkiler)),
+                metin: `Kişi başı ${virgul(ort(ks.map((k) => (k.cevaplar.yetkiler || []).length)))} yetki · en sık: ${ilk(enSik(ks.flatMap((k) => (k.cevaplar.yetkiler || []).map(yetkiAd)))) || "-"} · işi onaylanan ${kac(say((k) => (k.cevaplar.kontrol_tablosu || []).some((r) => ["kontrol", "paraf", "imza", "makam"].some((x) => (Array.isArray(r[x]) ? r[x].length : metinVar(r[x]))))))} · onay sınırı sorulmadı` },
+            F07: { kisi: say((k) => metinVar(k.cevaplar.performans_gostergeleri) || metinVar(k.cevaplar.ciktilar) || tabloVar(k.cevaplar, "giden_belgeler", "belge").length),
+                metin: `Sonucu ölçülen ${kac(say((k) => ["Evet", "Kısmen"].includes(String(k.cevaplar.performans_olcum ?? "").trim())))} · gösterge yazan ${kac(say((k) => beyanGostergeleri(k.cevaplar).length > 0))} · çıktı yazan ${kac(say((k) => metinVar(k.cevaplar.ciktilar) || tabloVar(k.cevaplar, "giden_belgeler", "belge").length > 0))} · KPI sahipliği (sahip / katkı) sorulmadı` },
+            F08: { kisi: say((k) => metinVar(k.cevaplar.politika_prosedur) || tabloVar(k.cevaplar, "gizli_bilgiler", "konu").length || ["y_harcama", "y_satinalma", "y_imza"].some((y) => (k.cevaplar.yetkiler || []).includes(y))),
+                metin: `Mevzuat / prosedür yazan ${kac(say((k) => metinVar(k.cevaplar.politika_prosedur)))} · gizli bilgi ${kac(say((k) => tabloVar(k.cevaplar, "gizli_bilgiler", "konu").length > 0))} · harcama ${yetkiSay("y_harcama")}, satın alma ${yetkiSay("y_satinalma")}, imza ${yetkiSay("y_imza")} kişi` },
+            F09: { kisi: say((k) => String(k.cevaplar.liderlik_var ?? "").trim() !== "" || metinVar(k.cevaplar.dogrudan_sayi)),
+                metin: `Bağlı personeli olan ${kac(say((k) => String(k.cevaplar.liderlik_var ?? "").trim() === "Evet" || (sayiyaCevir(k.cevaplar.dogrudan_sayi) || 0) > 0))} · ortalama doğrudan ${virgul(ortSayi("dogrudan_sayi"))}, dolaylı ${virgul(ortSayi("dolayli_sayi"))} · disiplin ${yetkiSay("y_disiplin")}, ceza ${yetkiSay("y_ceza")}, ödül ${yetkiSay("y_odul")} kişi · resmî / fiili ayrımı sorulmadı` },
+            F10: { kisi: say((k) => tabloVar(k.cevaplar, "ic_kontaklar", "kisi").length || metinVar(k.cevaplar.etkilenenler)),
+                metin: `Kişi başı ${virgul(ort(ks.map((k) => tabloVar(k.cevaplar, "ic_kontaklar", "kisi").length)))} iç temas · yanlış işten etkilenen yazan ${kac(say((k) => metinVar(k.cevaplar.etkilenenler)))} · temasın niteliği sorulmadı` },
+            F11: { kisi: say((k) => tabloVar(k.cevaplar, "dis_kontaklar", "kisi").length || (k.cevaplar.yetkiler || []).includes("y_temsil")),
+                metin: `Dış teması olan ${kac(say((k) => tabloVar(k.cevaplar, "dis_kontaklar", "kisi").length > 0))} · temsil yetkisi ${yetkiSay("y_temsil")} kişi · bağlayıcı karar yetkisi sorulmadı` },
+            F12: { kisi: say((k) => tabloVar(k.cevaplar, "olasi_hatalar", "hata").length || RISK_SEVIYE.includes(k.cevaplar.risk_kaza_siddet)),
+                metin: `${hatalar.length} olası hata · kurum dışına yansıyan ${hatalar.filter((h) => h.neden.includes("kurum dışına")).length}, giderilemeyen ${hatalar.filter((h) => h.neden.includes("giderilemiyor")).length} · yüksek İSG riski beyanı ${kac(yuksekRisk)} · son 24 ay olay kaydı sorulmadı` },
+            F13: { kisi: say((k) => metinVar(k.cevaplar.caba_zihinsel_yuzde) || tabloVar(k.cevaplar, "zor_yanlar", "konu").length),
+                metin: `Zihinsel çaba ortalama %${ortSayi("caba_zihinsel_yuzde") == null ? "-" : Math.round(ortSayi("caba_zihinsel_yuzde"))} · zor yan yazan ${kac(say((k) => tabloVar(k.cevaplar, "zor_yanlar", "konu").length > 0))} · eş zamanlı takip sayısı sorulmadı` },
+            F14: { kisi: say((k) => metinVar(k.cevaplar.caba_fiziksel_yuzde) || metinVar(k.cevaplar.caba_fiziksel_aciklama)),
+                metin: `Fiziksel çaba ortalama %${ortSayi("caba_fiziksel_yuzde") == null ? "-" : Math.round(ortSayi("caba_fiziksel_yuzde"))} · açıklama yazan ${kac(say((k) => metinVar(k.cevaplar.caba_fiziksel_aciklama)))} · yük sınıfı sorulmadı` },
+            F15: { kisi: say((k) => (k.cevaplar.ortam_faktor || []).length || metinVar(k.cevaplar.fazla_mesai) || metinVar(k.cevaplar.nobet)),
+                metin: `Ortam: ${ilk([...faktor.entries()].sort((a, b) => b[1] - a[1]).map(([f, x]) => `${f.toLocaleLowerCase("tr-TR")} ${x}`)) || "-"} · fazla mesai ortalama ${virgul(ort(kos.map((x) => x.mesai)))} saat/ay · nöbet ${kac(kos.filter((x) => (x.nobet ?? 0) > 0).length)} · masa başı %${ortSayi("yuzde_masa") == null ? "-" : Math.round(ortSayi("yuzde_masa"))}` }
+        };
+        return DEGERLEME_FAKTORLERI.map((f) => ({ ...f, ...s[f.id], kanitSinifi: s[f.id].kisi ? "D (beyan)" : "Eksik" }));
+    }
+
+    const degerlemeUnvanlari = (liste) => tanimSecenekleri(liste).filter((s) => s.id.startsWith("u:")).sort((a, b) => b.kisiler.length - a.kisiler.length || karsilastir(a.baslik, b.baslik));
+
+    function degerlemeOzet(liste) {
+        const unvanlar = degerlemeUnvanlari(liste);
+        const basliklar = ["Ünvan", "Görüşme", "Beyanla desteklenen faktör", "Kanıtı olmayan faktörler", "A/B/C kanıtı"];
+        const satirlar = unvanlar.map((u) => {
+            const f = faktorSinyalleri(u.kisiler);
+            const eksik = f.filter((x) => !x.kisi).map((x) => x.id);
+            return [u.baslik, sayiHucresi(u.kisiler.length), { t: String(15 - eksik.length), h: `${15 - eksik.length}/15`, s: "admin-sayi" }, eksik.join(", ") || "-", "Bekleniyor"];
+        });
+        return {
+            html: `<div class="admin-vurgu-kutu">${unvanlar.length} ünvan için 15 faktörün kanıt durumu. Görüşme cevapları yalnız <strong>D (beyan)</strong> sınıfı kanıttır;
+                    L4–L5 seviyesi için A (resmî belge) / B (sistem kaydı) ve C (gözlem) kanıtı gerekir. Panel seviye önermez, seviyeyi değerleme komitesi belirler.</div>
+                <p class="admin-not">Faktörler ve aranacak kanıtlar İş Değerleme El Kitabı'ndan; eski formun faktör eşlemesi İş Analizi Uygulayıcı El Kitabı 1.1'den alınmıştır.
+                    Ayrıntı için "Faktör sinyalleri" sekmesinde ünvan seçin.</p>
+                ${tabloHtml(basliklar, satirlar, "Ünvan yok.")}`,
+            csv: csvVerisi(basliklar, satirlar)
+        };
+    }
+
+    function degerlemeBelgeHtml(secim) {
+        const f = faktorSinyalleri(secim.kisiler);
+        return `<article class="admin-tanim" id="degerBelge">
+            <h2>Değerleme Hazırlık Dosyası: ${esc(secim.baslik)}</h2>
+            <p class="admin-not">Komite kopyası · kişi adı içermez · ${secim.kisiler.length} görüşmeden · ${tarihFormatlaTR(bugun())} · seviye önerisi değildir; seviyeyi değerleme komitesi kanıtla belirler</p>
+            <table class="admin-tanim-tablo"><thead><tr><th>Faktör</th><th>Ağırlık</th><th>Eski form</th><th>Görüşmeden sinyal</th><th>Kanıt</th><th>Komite için aranacak kanıt</th></tr></thead><tbody>
+                ${f.map((x) => `<tr><td><strong>${esc(x.id)}</strong> ${esc(x.ad)}</td><td class="admin-sayi">%${esc(x.agirlik)}</td><td>${esc(x.kaynak)}</td>
+                    <td>${esc(raporGizli(x.metin))}</td><td>${esc(x.kanitSinifi)}${x.kisi ? ` <span class="admin-not">(${x.kisi}/${secim.kisiler.length})</span>` : ""}</td><td class="admin-not">${esc(x.kanit)}</td></tr>`).join("")}
+            </tbody></table>
+            <p class="admin-not">Kanıt sınıfı: A resmî belge · B sistem kaydı · C gözlem / bağımsız tanık · D beyan. "Sorulmadı" yazan bilgiler eski formda yoktur; F-02 v2.0'da karşılığı vardır ve görüşmede ya da belgeyle tamamlanmalıdır.</p>
+        </article>`;
+    }
+
+    function degerlemeUnvan(liste) {
+        const unvanlar = degerlemeUnvanlari(liste);
+        if (!unvanlar.length) return { html: `<p class="admin-not">Ünvan yok.</p>`, csv: null };
+        const secim = unvanlar.find((s) => s.id === durum.degerSecim) || unvanlar[0];
+        durum.degerSecim = secim.id;
+        const f = faktorSinyalleri(secim.kisiler);
+        const basliklar = ["Faktör", "Ad", "Ağırlık %", "Eski form", "Sinyal", "Kanıt", "Aranacak kanıt"];
+        return {
+            html: `<div class="admin-tanim-arac">
+                    <select class="input" data-deger-sec aria-label="Değerleme hazırlığı için ünvan seçin">${unvanlar.map((s) => `<option value="${esc(s.id)}" ${s.id === secim.id ? "selected" : ""}>${esc(s.baslik)} (${s.kisiler.length})</option>`).join("")}</select>
+                    <button type="button" class="button secondary small" data-deger-word>Word indir</button>
+                    <button type="button" class="button ghost small" data-deger-toplu title="Tüm ünvanların hazırlık dosyası tek Word dosyasında, her biri ayrı sayfada">Tüm ünvanlar (Word)</button>
+                </div>
+                ${degerlemeBelgeHtml(secim)}`,
+            csv: csvVerisi(basliklar, f.map((x) => [x.id, x.ad, x.agirlik, x.kaynak, raporGizli(x.metin), x.kanitSinifi, x.kanit]))
+        };
+    }
+
+    function degerlemeWordIndir(toplu) {
+        if (!toplu) {
+            const belge = document.getElementById("degerBelge");
+            if (belge) wordBelgesiIndir(belge.innerHTML, `degerleme-hazirlik-${siklikNormal(String(durum.degerSecim || "unvan").replace(/^u:/, "")).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.doc`, "Değerleme Hazırlık Dosyası");
+            return;
+        }
+        const unvanlar = degerlemeUnvanlari(filtreliKayitlar());
+        if (!unvanlar.length) return;
+        const sayfaSonu = `<br clear="all" style="page-break-before:always">`;
+        const kapak = `<h1>Değerleme Hazırlık Dosyaları</h1><p class="admin-not">${tarihFormatlaTR(bugun())} · ${unvanlar.length} ünvan · komite kopyası, kişi adı içermez · seviye önerisi değildir</p>
+            <ol>${unvanlar.map((u) => `<li>${esc(u.baslik)} (${u.kisiler.length} görüşme)</li>`).join("")}</ol>`;
+        wordBelgesiIndir([kapak, ...unvanlar.map((u) => degerlemeBelgeHtml(u).replace(' id="degerBelge"', ""))].join(sayfaSonu), `degerleme-hazirlik-${unvanlar.length}-unvan-${bugun()}.doc`, "Değerleme Hazırlık Dosyaları");
+        mesajGoster(`${unvanlar.length} ünvanın değerleme hazırlık dosyası tek Word dosyasına indirildi (filtreler uygulandı).`);
+    }
+
     const ANALIZLER = {
         yuk: [{ id: "kisi", ad: "Kişi bazında", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
             { id: "birim", ad: "Birim özeti", fn: yukBirimAnalizi }],
@@ -4838,6 +5015,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
         tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi }],
+        degerleme: [{ id: "ozet", ad: "Kanıt durumu", fn: degerlemeOzet }, { id: "unvan", ad: "Faktör sinyalleri (ünvan)", fn: degerlemeUnvan }],
         isanaliz: [{ id: "ozet", ad: "Özet", fn: isAnalizOzet }, { id: "gorev", ad: "Görev dağılımı (5.1, 5.4)", fn: isAnalizGorevDagilimi },
             { id: "ihtiyac", ad: "İhtiyaçlar ve koordinasyon (5.2, 5.3, 5.5)", fn: isAnalizIhtiyaclar },
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
@@ -5372,6 +5550,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return;
         }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
+        if (e.target.closest("[data-deger-word]")) { degerlemeWordIndir(false); return; }
+        if (e.target.closest("[data-deger-toplu]")) { degerlemeWordIndir(true); return; }
         if (e.target.closest("[data-org-sorunlu]")) { durum.orgSorunlu = !durum.orgSorunlu; ciz(); return; }
         if (e.target.closest("[data-yapi-onerileri]")) {
             const { birimler, bilgi } = etkinYapi();
@@ -5438,6 +5618,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         if (e.target.matches("[data-sunum-logo]")) { sunumLogoSec(e.target).catch((h) => alert("Logo okunamadı: " + h.message)); return; }
         if (e.target.matches("[data-sunum-hazirlayan]")) { const a = sunumAyari(); a.hazirlayan = e.target.value.trim(); sunumAyarYaz(a); return; }
         if (e.target.matches("[data-tanim-sec]")) { durum.tanimSecim = e.target.value; ciz(); }
+        if (e.target.matches("[data-deger-sec]")) { durum.degerSecim = e.target.value; ciz(); }
         if (e.target.matches("[data-perf-sec]")) { durum.perfSecim = e.target.value; ciz(); }
         if (e.target.matches("[data-yapi-tur]")) yapiAyarla(e.target.dataset.yapiTur, "tur", e.target.value);
         if (e.target.matches("[data-yapi-ust]")) yapiAyarla(e.target.dataset.yapiUst, "ust", e.target.value);
