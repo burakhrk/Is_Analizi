@@ -5099,6 +5099,73 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // ---- Teslim kontrolü: İş Analizi Uygulayıcı El Kitabı 10.13'teki 14 otomatik kontrolün eski forma uyanları ----
+    // true = geçti, false = düzeltilmeli, null = bu formda uygulanmaz. Sorun yoksa TAMAM, varsa İNCELE.
+    const TESLIM_KONTROLLERI = [
+        { no: 1, ad: "Mükerrer kayıt yok", yap: "Aynı kişinin iki kaydı var; güncel olanı belirleyip fazlasını kaldırın" },
+        { no: 2, ad: "Görev süreleri yazılı (v2.0: % zaman = 100)", yap: "Süresi ya da sıklığı olmayan görevleri rol sahibiyle tamamlayın" },
+        { no: 3, ad: "En az 3 görev satırı", yap: "Görev dökümünü görüşmede genişletin" },
+        { no: 4, ad: "Amaç cümlesi dolu", yap: "Amacı [fiil] + [ne / kim için] + [hangi sonuç için] formülüyle yazdırın" },
+        { no: 5, ad: "Performans göstergesi ya da 'yok' kaydı", yap: "2.8'e gösterge ya da 'ölçülmüyor' cevabı girilmeli" },
+        { no: 6, ad: "Çalışma yeri % = 100", yap: "4.5 yüzdelerinin toplamını düzeltin" },
+        { no: 7, ad: "Yetkiler işaretli", yap: "3.7'de yetkiler işaretlenmeli ya da 2.2'de yetki yazılmalı" },
+        { no: 8, ad: "Mevzuat / prosedür yazılı ya da 'yok'", yap: "7.3 boş kalmamalı ('yok' geçerli)" },
+        { no: 9, ad: "Ortam ve iş kazası riski tam", yap: "4.6 ortamları ve iş kazası şiddet / sıklığı eksiksiz olmalı" },
+        { no: 10, ad: "Rol sahibi beyanı (ad, tarih)", yap: "Formun son bölümündeki ad ve tarih alınmalı" },
+        { no: 11, ad: "Yönetici doğrulaması", yap: "Eski formda yok; F-03 / F-02 13.2 ile birinci yöneticiye doğrulatın" },
+        { no: 12, ad: "Analist: iş ailesi + kariyer hattı", yap: "Eski formda yok; analist önerisi ayrıca kaydedilir" },
+        { no: 13, ad: "Kanıt matrisi tam (15) ve sınıflı", yap: "Değerleme Hazırlığı sekmesinde; görüşme verisi yalnız D sınıfıdır" },
+        { no: 14, ad: "Eksik kanıtlı faktör yok", yap: "Değerleme Hazırlığı sekmesindeki eksik faktörleri tamamlayın" }
+    ];
+    function teslimKontrolu(k, mukerrer) {
+        const c = k.cevaplar, y = isYuku(k);
+        const gorevler = (c.gorevler || []).filter((g) => varMi(g.gorev));
+        const yuzde = ["yuzde_masa", "yuzde_bolumler", "yuzde_mobil"].map((a) => sayiyaCevir(c[a])).filter((n) => !Number.isNaN(n));
+        const dolu = (a) => String(c[a] ?? "").trim() !== "";
+        const sonuc = [
+            !mukerrer.has(k.id),
+            gorevler.length > 0 && gorevler.every((g) => y.satirlar[(c.gorevler || []).indexOf(g)]?.aylik != null),
+            gorevler.length >= 3,
+            metinVar(c.rol_amaci),
+            dolu("performans_olcum") && (String(c.performans_olcum).trim() === "Hayır" || metinVar(c.performans_gostergeleri) || metinVar(c.mevcut_performans)),
+            yuzde.length > 0 && Math.abs(yuzde.reduce((a, b) => a + b, 0) - 100) <= 1,
+            (c.yetkiler || []).length > 0 || metinVar(c.mevcut_yetkiler),
+            dolu("politika_prosedur"),
+            (c.ortamlar || []).length > 0 && !!c.risk_kaza_siddet && !!c.risk_kaza_siklik,
+            dolu("imza_ad") && dolu("imza_tarih"),
+            null, null, null, null
+        ];
+        return { sonuc, sorun: sonuc.filter((x) => x === false).length };
+    }
+
+    function tamamlamaTeslim(liste) {
+        // Mükerrer: tüm kayıtlarda aynı ad (büyük/küçük harf ve Türkçe karakter farkı yok sayılır)
+        const adSay = new Map();
+        kayitlar.forEach((k) => { const a = adAnahtari(k.ad); if (a) adSay.set(a, (adSay.get(a) || 0) + 1); });
+        const mukerrer = new Set(kayitlar.filter((k) => (adSay.get(adAnahtari(k.ad)) || 0) > 1).map((k) => k.id));
+        const kisiler = siraliKisiler(liste).map((k) => ({ k, ...teslimKontrolu(k, mukerrer) })).sort((a, b) => b.sorun - a.sorun || karsilastir(a.k.ad, b.k.ad));
+        const uygulanan = TESLIM_KONTROLLERI.filter((_, i) => kisiler.some((x) => x.sonuc.at(i) != null));
+        const tamam = kisiler.filter((x) => !x.sorun).length;
+        const basliklar = ["Kişi", "Ünvan", ...uygulanan.map((t) => String(t.no)), "Sorun", "Genel"];
+        const satirlar = kisiler.map(({ k, sonuc, sorun }) => [kisiHucre(k), alanDegeri(k, "unvan_pozisyon") || "-",
+            ...uygulanan.map((t) => aynisIsaret(sonuc.at(t.no - 1))), sayiHucresi(sorun),
+            sorun ? { t: "İNCELE", h: "<strong>İNCELE</strong>" } : { t: "TAMAM", h: "TAMAM" }]);
+        const sayimlar = TESLIM_KONTROLLERI.map((t, i) => {
+            const d = kisiler.map((x) => x.sonuc.at(i));
+            const uygun = d.some((x) => x != null);
+            return [String(t.no), t.ad, uygun ? sayiHucresi(d.filter((x) => x === false).length) : { t: "", h: '<span class="admin-not">uygulanmaz</span>' }, t.yap];
+        });
+        return {
+            html: `<div class="admin-vurgu-kutu">${kisiler.length} kayıttan <strong>${tamam}</strong> kayıt TAMAM, <strong>${kisiler.length - tamam}</strong> kayıt İNCELE.
+                    Kontroller İş Analizi Uygulayıcı El Kitabı 10.13'teki 14 otomatik kontrolden eski forma uyanlardır; 11–14 bu formda uygulanmaz.</div>
+                ${altBaslik("Kontroller", "✗ sayısı ve ne yapılacağı")}
+                ${tabloHtml(["No", "Kontrol", "✗ kayıt", "✗ ise ne yapılır?"], sayimlar)}
+                ${altBaslik("Kişi bazında", "✓ geçti · ✗ düzeltilmeli · sütun numaraları yukarıdaki kontrollerdir")}
+                ${tabloHtml(basliklar, satirlar, "Kayıt yok.")}`,
+            csv: csvVerisi(basliklar, satirlar)
+        };
+    }
+
     const ANALIZLER = {
         yuk: [{ id: "kisi", ad: "Kişi bazında", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
             { id: "birim", ad: "Birim özeti", fn: yukBirimAnalizi }],
@@ -5113,7 +5180,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             { id: "oneri", ad: "Öneriler ve engeller (5.10-5.12)", fn: isAnalizOneriler }, { id: "org", ad: "Organizasyon (5.13)", fn: isAnalizOrganizasyon }],
         yonrapor: [{ id: "yonetim", ad: "Yönetim raporu", fn: raporAnalizi }],
         tamamla: [{ id: "ozet", ad: "Eksik bilgiler", fn: tamamlamaOzet }, { id: "kisi", ad: "Kişi bazında", fn: tamamlamaKisi },
-            { id: "gorusmeci", ad: "Görüşmeci takip listesi", fn: tamamlamaGorusmeci }],
+            { id: "gorusmeci", ad: "Görüşmeci takip listesi", fn: tamamlamaGorusmeci }, { id: "teslim", ad: "Teslim kontrolü (El Kitabı)", fn: tamamlamaTeslim }],
         org: [{ id: "yapi", ad: "1. Yapı (bölüm → departman)", fn: orgYapi }, { id: "kontrol", ad: "2. Kayıt kontrolü", fn: orgKontrol }],
         kosul: [{ id: "ozet", ad: "Bölüm kartı", fn: kosulOzet }, { id: "risk", ad: "Risk matrisi", fn: kosulRiskMatrisi }, { id: "ortam", ad: "Ortam koşulları", fn: kosulOrtam },
             { id: "sure", ad: "Çalışma süresi ve fiziksel yük", fn: kosulSure }, { id: "iyilestirme", ad: "İyileştirme listesi", fn: kosulIyilestirme }],

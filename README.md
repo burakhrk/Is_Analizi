@@ -106,7 +106,11 @@ Kitabı 1.1'den alınır. Seviye önermez. Ünvan bazında ya da toplu Word (kom
 kişi adı yok) indirilebilir. **Aynı iş testi** (F-02 13.3) aynı ünvandaki her kişi çiftini
 ve aynı kademe / departmandaki farklı ünvanları amaç (görev içeriği), çıktı / KPI, yetki,
 koşullar ve nitelikler üzerinden karşılaştırır: 5/5 aynı iş, 3–4 varyant, ≤2 ayrı iş;
-"?" veri eksiğidir. Otomatik ön testtir, kararı analist verir. **İşin Analizi > Özet** bu bölümün değerlemeye girmediğini
+"?" veri eksiğidir. Otomatik ön testtir, kararı analist verir.
+**Veri Tamamlama > Teslim kontrolü** İş Analizi Uygulayıcı El Kitabı 10.13'teki 14
+otomatik kontrolden eski forma uyan 10'unu (mükerrer kayıt, görev süreleri, en az 3 görev,
+amaç, performans göstergesi, çalışma yeri %100, yetkiler, mevzuat, ortam ve risk, rol
+sahibi beyanı) kişi bazında uygular ve her kaydı TAMAM / İNCELE olarak işaretler. **İşin Analizi > Özet** bu bölümün değerlemeye girmediğini
 belirtir, 3 kişiden küçük bölümlerin oranlarını gizler ve personel ihtiyacını işin
 fiziksel gereği (palet, buz, taşıma) üzerinden sayar.
 **Eğitim** sekmesi eğitim ihtiyaçlarını çıkarır: İSG (risk, ortam koşulu, ekipman),
