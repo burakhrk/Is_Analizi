@@ -3505,7 +3505,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             yetkiIsteyen, yetkiTema, orgAgac, orgKontrol, memnuniyet, oncelik, profil };
     }
 
-    function yonetimRaporuHtml(liste) {
+    // Raporun ortak hesapları: Word / PDF raporu ve PowerPoint sunumu aynı veriyi kullanır
+    function raporOzeti(liste) {
         const v = raporVerisi(liste);
         const e = raporEkVerisi(liste, v);
         const filtre = FILTRE_ALANLARI.filter((f) => durum.filtre[f.id]).map((f) => `${f.ad}: ${durum.filtre[f.id]}`);
@@ -3558,7 +3559,6 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         });
         const yukDag = [["Aşırı (%150 üstü)", v.yukler.filter((y) => y.oran > 1.5).length], ["Yüksek (%110-150)", v.yukler.filter((y) => y.oran > 1.1 && y.oran <= 1.5).length],
             ["Olağan (%60-110)", v.yukler.filter((y) => y.oran >= 0.6 && y.oran <= 1.1).length], ["Düşük (%60 altı)", v.yukler.filter((y) => y.oran < 0.6).length]];
-        const cubukSatir = (dizi, toplam) => { const max = Math.max(1, ...dizi.map(([, s]) => s)); return dizi.map(([ad, s]) => [ad, rCubuk(s / max, `${s} (${yuzde(s, toplam)})`)]); };
         const egitimTur = Object.entries(EGITIM_TURLERI).map(([t, ad]) => [ad, new Set(liste.filter((k) => egitimIhtiyaclari(k).some((x) => x.tur === t && x.konu !== TEMEL_ISG)).map((k) => k.id)).size])
             .filter(([, s]) => s).sort((a, b) => b[1] - a[1]);
         const perfKademe = KADEME_SIRASI.filter((d) => kademeler.has(d)).map((d) => {
@@ -3567,6 +3567,12 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             const boyut = (b) => g.filter((x) => x.boyut === b).length;
             return [d, ks.length, boyut("Verimlilik"), boyut("Kalite"), boyut("Zamanlılık"), boyut("Uyum ve kontrol"), boyut("Yönetim"), boyut("Güvenlik")];
         });
+        return { v, e, filtre, tarih, yuzdeMetin, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeler, kademeSatir, yukDag, egitimTur, perfKademe };
+    }
+
+    function yonetimRaporuHtml(liste) {
+        const { v, e, filtre, tarih, yuzdeMetin, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur, perfKademe } = raporOzeti(liste);
+        const cubukSatir = (dizi, toplam) => { const max = Math.max(1, ...dizi.map(([, s]) => s)); return dizi.map(([ad, s]) => [ad, rCubuk(s / max, `${s} (${yuzde(s, toplam)})`)]); };
 
         // Bölüm profilleri (küçük bölümlerde iklim sayısı gizlenir)
         const profiller = v.bolumler.map(([b, ks]) => {
@@ -3668,11 +3674,248 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         </article>`;
     }
 
+    // =====================================================================
+    // Yönetim raporu sunumu (.pptx): dış kütüphane olmadan PizZip ile Office Open XML üretilir.
+    // 16:9, kişi adı içermez; içerik raporOzeti ile aynı veriden gelir.
+    // =====================================================================
+    const EMU = 914400;
+    const SUNUM_W = 13.333, SUNUM_H = 7.5;
+    const RENK = { koyu: "172033", soluk: "667085", ana: "2563EB", acik: "93B4F8", zemin: "F3F6FB", cizgi: "D9E0EC", kirmizi: "B42318", beyaz: "FFFFFF" };
+    const xs = (m) => String(m ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const emu = (inc) => Math.round(inc * EMU);
+    const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+    const GRUP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
+
+    // Paragraf: { t, sz (pt), b, renk, madde, hiza: "l"|"ctr"|"r" }
+    const run = (p) => `<a:r><a:rPr lang="tr-TR" sz="${Math.round((p.sz || 16) * 100)}"${p.b ? ' b="1"' : ""} dirty="0"><a:solidFill><a:srgbClr val="${p.renk || RENK.koyu}"/></a:solidFill><a:latin typeface="Calibri"/><a:cs typeface="Calibri"/></a:rPr><a:t>${xs(p.t)}</a:t></a:r>`;
+    const paragraf = (p) => `<a:p><a:pPr algn="${p.hiza || "l"}"${p.madde ? ' marL="285750" indent="-285750"' : ""}><a:spcAft><a:spcPts val="${p.bosluk ?? 400}"/></a:spcAft>${p.madde ? `<a:buClr><a:srgbClr val="${RENK.ana}"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="•"/>` : "<a:buNone/>"}</a:pPr>${run(p)}</a:p>`;
+
+    function yeniSlayt() {
+        let id = 2;
+        const sekiller = [];
+        const konum = (x, y, w, h) => `<a:xfrm><a:off x="${emu(x)}" y="${emu(y)}"/><a:ext cx="${emu(w)}" cy="${emu(h)}"/></a:xfrm>`;
+        const s = {
+            metin(x, y, w, h, paragraflar, { dikey = "t", zemin = null } = {}) {
+                const ps = (Array.isArray(paragraflar) ? paragraflar : [paragraflar]).map((p) => (typeof p === "string" ? { t: p } : p));
+                sekiller.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Metin ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+                    <p:spPr>${konum(x, y, w, h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${zemin ? `<a:solidFill><a:srgbClr val="${zemin}"/></a:solidFill>` : "<a:noFill/>"}</p:spPr>
+                    <p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="${dikey}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${ps.map(paragraf).join("")}</p:txBody></p:sp>`);
+                return s;
+            },
+            kutu(x, y, w, h, renk, sekil = "rect") {
+                sekiller.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Şekil ${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+                    <p:spPr>${konum(x, y, w, h)}<a:prstGeom prst="${sekil}"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${renk}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`);
+                return s;
+            },
+            // Tablo: satır yüksekliği yazı boyuna göre; ilk satır başlık
+            tablo(x, y, w, basliklar, satirlar, oranlar, { sz = 11 } = {}) {
+                const toplam = oranlar.reduce((a, b) => a + b, 0);
+                const genislik = oranlar.map((o) => emu((w * o) / toplam));
+                const hucre = (metin, baslik) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${paragraf({ t: metin, sz, b: baslik, renk: baslik ? RENK.beyaz : RENK.koyu, hiza: "l", bosluk: 0 })}</a:txBody>
+                    <a:tcPr marL="64008" marR="64008" marT="36576" marB="36576"><a:lnL w="0"><a:noFill/></a:lnL><a:lnR w="0"><a:noFill/></a:lnR><a:lnT w="0"><a:noFill/></a:lnT>
+                    <a:lnB w="6350"><a:solidFill><a:srgbClr val="${RENK.cizgi}"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val="${baslik ? RENK.ana : RENK.beyaz}"/></a:solidFill></a:tcPr></a:tc>`;
+                const yuk = emu((sz * 2.1) / 72);
+                const satirXml = (dizi, baslik) => `<a:tr h="${yuk}">${dizi.map((m) => hucre(m, baslik)).join("")}</a:tr>`;
+                sekiller.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id++}" name="Tablo ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>
+                    <p:xfrm><a:off x="${emu(x)}" y="${emu(y)}"/><a:ext cx="${genislik.reduce((a, b) => a + b, 0)}" cy="${yuk * (satirlar.length + 1)}"/></p:xfrm>
+                    <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid>${genislik.map((g) => `<a:gridCol w="${g}"/>`).join("")}</a:tblGrid>
+                    ${satirXml(basliklar, true)}${satirlar.map((r) => satirXml(r.map((m) => (typeof m === "number" ? m : String(m ?? ""))), false)).join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
+                return s;
+            },
+            // Yatay çubuk grafik: [etiket, değer, (metin)]; tek renk, değer yazıyla
+            cubuk(x, y, w, satirlar, { etiketW = 3.6, satirH = 0.42, sz = 13, toplam = null } = {}) {
+                const max = Math.max(1, ...satirlar.map((r) => r[1]));
+                const cubukW = w - etiketW - 1.3;
+                satirlar.forEach(([etiket, deger, metin], i) => {
+                    const yy = y + i * satirH;
+                    s.metin(x, yy, etiketW, satirH, { t: etiket, sz, hiza: "r", bosluk: 0 }, { dikey: "ctr" });
+                    s.kutu(x + etiketW + 0.1, yy + satirH * 0.2, cubukW, satirH * 0.6, RENK.zemin);
+                    if (deger > 0) s.kutu(x + etiketW + 0.1, yy + satirH * 0.2, Math.max(0.04, (cubukW * deger) / max), satirH * 0.6, RENK.ana);
+                    s.metin(x + etiketW + 0.15 + cubukW, yy, 1.2, satirH, { t: metin ?? (toplam ? `${deger} (${yuzde(deger, toplam)})` : String(deger)), sz, renk: RENK.soluk, bosluk: 0 }, { dikey: "ctr" });
+                });
+                return s;
+            },
+            // Büyük sayı kartı
+            kart(x, y, w, h, sayi, etiket) {
+                s.kutu(x, y, w, h, RENK.zemin, "roundRect");
+                s.metin(x + 0.15, y + 0.1, w - 0.3, h * 0.55, { t: sayi, sz: 34, b: true, renk: RENK.ana, bosluk: 0 }, { dikey: "b" });
+                s.metin(x + 0.15, y + h * 0.58, w - 0.3, h * 0.4, { t: etiket, sz: 13, renk: RENK.soluk, bosluk: 0 });
+                return s;
+            },
+            xml: () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld ${NS}><p:cSld><p:spTree>${GRUP}${sekiller.join("")}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
+        };
+        return s;
+    }
+
+    // Başlıklı içerik slaytı: üstte başlık ve ince çizgi, altta sayfa bilgisi
+    function icerikSlayti(baslik, altBaslik_, no, toplamNo) {
+        const s = yeniSlayt();
+        s.metin(0.6, 0.35, 12.1, 0.75, { t: baslik, sz: 28, b: true, bosluk: 0 }, { dikey: "b" });
+        s.kutu(0.6, 1.15, 1.2, 0.06, RENK.ana);
+        if (altBaslik_) s.metin(0.6, 1.25, 12.1, 0.45, { t: altBaslik_, sz: 13, renk: RENK.soluk, bosluk: 0 });
+        s.metin(0.6, 7.0, 9, 0.35, { t: "İş Analizi Yönetim Raporu · kişi adı içermez", sz: 10, renk: RENK.soluk, bosluk: 0 });
+        s.metin(11.2, 7.0, 1.5, 0.35, { t: `${no} / ${toplamNo}`, sz: 10, renk: RENK.soluk, hiza: "r", bosluk: 0 });
+        return s;
+    }
+
+    function sunumSlaytlari(liste) {
+        const { v, e, filtre, tarih, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur } = raporOzeti(liste);
+        const tanimlar = [];
+        const ekle = (baslik, alt, ciz) => tanimlar.push({ baslik, alt, ciz });
+        const kisa = (m, n) => metinKisalt(String(m ?? ""), n);
+
+        // Yönetici özeti: en fazla 6 madde / slayt
+        for (let i = 0; i < oz.length; i += 6) {
+            ekle(i ? "Yönetici özeti (devam)" : "Yönetici özeti", `${v.n} çalışan · ${v.bolumler.length} bölüm · görüşme dönemi ${tarih}`,
+                (s) => s.metin(0.7, 1.85, 11.9, 5.0, oz.slice(i, i + 6).map((m) => ({ t: m, sz: 17, madde: true, bosluk: 900 }))));
+        }
+        // Aksiyonlar: 6 satır / slayt
+        for (let i = 0; i < aksiyon.length; i += 6) {
+            ekle(i ? "Önerilen aksiyonlar (devam)" : "Önerilen aksiyonlar", "Öncelik ve önerilen sorumlu", (s) =>
+                s.tablo(0.6, 1.85, 12.1, ["Öncelik", "Alan", "Aksiyon", "Sorumlu"], aksiyon.slice(i, i + 6).map((a) => [a[0], a[1], kisa(a[2], 170), a[3]]), [1.0, 1.8, 6.6, 2.2], { sz: 12 }));
+        }
+        if (siralanan.length) {
+            ekle("Öncelikli bölümler", "Bileşik gösterge (0–100): personel sıkıntısı, İSG riski, iklim işareti, memnuniyet, iş yükü, iyileştirme talebi", (s) => {
+                s.cubuk(0.6, 1.95, 12.1, siralanan.slice(0, 10).map((o) => [`${o.b} (${o.n})`, Math.round(o.skor), String(Math.round(o.skor))]), { satirH: Math.min(0.5, 4.6 / Math.min(10, siralanan.length)) });
+                if (kucukBolum.length) s.metin(0.6, 6.45, 12.1, 0.5, { t: `3'ten az görüşmeli bölümler gizlilik için sıralanmadı: ${kucukBolum.join(", ")}`, sz: 11, renk: RENK.soluk });
+            });
+        }
+        for (let i = 0; i < bolumSatir.length; i += 10) {
+            ekle(i ? "Kadro ve memnuniyet (devam)" : "Kadro ve memnuniyet", "Bölüm bazında · personel sıkıntısı: belirten kişi sayısı", (s) => s.tablo(0.6, 1.85, 12.1,
+                ["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Kapasite doluluğu", "En yüksek kaza riski", "Fazla mesai (saat/ay)"],
+                bolumSatir.slice(i, i + 10).map((r) => [r[0], r[1], r[2], r[3], r[4], r[5], r[7]]), [2.4, 0.8, 1.3, 1.6, 1.7, 1.8, 1.8], { sz: 13 }));
+        }
+        ekle("Kapasite doluluğu", `Görev süresi beyanı / ayda 180 saat · ${v.asiri} kişinin beyanı kapasitenin 1,5 katını aşıyor`, (s) => {
+            s.cubuk(0.6, 2.0, 7.4, yukDag, { toplam: v.yukler.length, satirH: 0.6, sz: 14 });
+            s.kart(8.6, 2.0, 4.1, 1.6, `${dk(v.otomasyonSaat)} saat`, "ayda tekrarlayan veri / evrak işi (otomasyon adayı)");
+            s.kart(8.6, 3.85, 4.1, 1.6, String(v.yedekRisk), "vekâlet edeni olmayan kritik pozisyon");
+        });
+        ekle("İşe alım kriterleri", "Kademe bazında görüşmelerden çıkarılan öneriler", (s) =>
+            s.tablo(0.6, 1.85, 12.1, ["Kademe", "Görüşme", "Asgari eğitim", "Deneyim", "Temel yetkinlikler"], kademeSatir.map((r) => [r[0], r[1], r[2], kisa(r[3], 30), kisa(r[4], 80)]), [1.6, 1.0, 1.6, 2.0, 5.9], { sz: 12 }));
+        ekle("Eğitim ihtiyaçları", "Temel İSG eğitimi tüm çalışanlar için yasal yükümlülüktür", (s) => {
+            s.cubuk(0.6, 1.95, 6.4, egitimTur, { toplam: v.n, etiketW: 2.6, satirH: 0.5, sz: 12 });
+            s.metin(7.3, 1.85, 5.4, 0.4, { t: "Öncelikli konular (kişi)", sz: 14, b: true, bosluk: 0 });
+            s.metin(7.3, 2.3, 5.4, 4.5, v.egitimListe.slice(0, 8).map((x) => ({ t: `${kisa(x.konu, 48)} (${x.kisi})`, sz: 13, madde: true, bosluk: 200 })));
+        });
+        ekle("Performans yönetimi", "Faaliyet sonuçlarının ölçülme durumu", (s) => {
+            s.kart(0.6, 2.0, 3.8, 1.8, yuzde(v.olculmuyor, v.n), "performansı ölçülmüyor");
+            s.kart(4.7, 2.0, 3.8, 1.8, String(v.gostergeYazan), "kişi gösterge tanımlayabildi");
+            s.kart(8.8, 2.0, 3.8, 1.8, String(e.hatalar.length), "olası hata (kalite göstergesi adayı)");
+            s.metin(0.6, 4.2, 12.1, 2.5, [
+                { t: "Panel her kademe için altı boyutta gösterge taslağı üretir: verimlilik, kalite, zamanlılık, uyum, yönetim, güvenlik.", sz: 16, madde: true },
+                { t: "Değerlendirme formları Performans sekmesinden Word olarak alınabilir; hedefler birim yöneticileriyle kesinleştirilmelidir.", sz: 16, madde: true }]);
+        });
+        ekle("Çalışma koşulları", `${v.kazaYuksek} çalışan iş kazası, ${v.meslekYuksek} çalışan meslek hastalığı riskini yüksek görüyor`, (s) => {
+            s.metin(0.6, 1.85, 6.0, 0.4, { t: "Ortam koşulları (kişi)", sz: 14, b: true, bosluk: 0 });
+            s.cubuk(0.6, 2.3, 6.2, [...v.faktor.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8), { toplam: v.n, etiketW: 2.4, satirH: 0.5, sz: 12 });
+            s.metin(7.1, 1.85, 5.6, 0.4, { t: "İyileştirme talepleri (madde)", sz: 14, b: true, bosluk: 0 });
+            s.cubuk(7.1, 2.3, 5.6, [...v.iyilestirme.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c, n]) => [kisa(c, 40), n]), { etiketW: 3.0, satirH: 0.5, sz: 12 });
+        });
+        ekle("Çalışma iklimi", "Gizli · yalnızca toplu sayılar · doğrulanmamış beyanlar; İK / etik kurul sürecinde ele alınmalı", (s) => {
+            s.kart(0.6, 2.0, 3.8, 1.8, String(v.iklim.filter((x) => x.sosyalVar).length), "kişi sosyal sorun bildirdi");
+            s.kart(0.6, 4.1, 3.8, 1.8, String(v.iklimYuksek), "görüşmede psikolojik taciz / aşağılama işareti");
+            s.cubuk(4.9, 2.0, 7.8, [...v.iklimKat].sort((a, b) => b[1] - a[1]), { etiketW: 3.6, satirH: 0.55, sz: 13 });
+        });
+        ekle("İş memnuniyeti", `Ortalama ${virgul(v.memnuniyet)} / 5 · 1: memnun değil, 5: çok memnun`, (s) =>
+            s.cubuk(0.6, 2.1, 9.0, e.memnuniyet.map(([p, n]) => [`${p} puan`, n]), { toplam: e.memnuniyet.reduce((t, [, n]) => t + n, 0), etiketW: 1.6, satirH: 0.7, sz: 16 }));
+        ekle("Çalışanların öneri ve engel temaları", "Temadan söz eden kişi sayısı (5.10–5.12)", (s) =>
+            s.cubuk(0.6, 1.95, 12.1, v.oneriListe.slice(0, 10), { toplam: v.n, etiketW: 4.4, satirH: 0.47, sz: 13 }));
+        ekle("Yöntem ve sınırlılıklar", "", (s) => s.metin(0.7, 1.7, 11.9, 5.0, [
+            "Veriler yarı yapılandırılmış iş analizi görüşmelerinden alınmıştır; serbest metin cevaplar anahtar kelimeyle sınıflandırılmıştır.",
+            "Görev süreleri çalışan beyanıdır; aynı anda yürüyen işler ayrı yazıldığında toplamlar kapasiteyi aşabilir.",
+            "Risk değerlendirmesi çalışanın algısıdır; İSG uzmanının değerlendirmesiyle karşılaştırılmalıdır.",
+            "Görüşülmeyen çalışanlar kapsama girmez. Sunum kişi adı içermez; tek kişilik ünvan ve bölümler kişiyi belli edebilir.",
+            `Veri durumu: ${v.taslak} kayıt taslak; ${v.gorusmeciYok} kayıtta görüşmeci adı, ${v.gorevsiz} kayıtta görev bilgisi eksik. Ayrıntılar Word raporundadır.`
+        ].map((t) => ({ t, sz: 16, madde: true, bosluk: 900 }))));
+
+        const toplamNo = tanimlar.length + 1;
+        const kapak = yeniSlayt();
+        kapak.kutu(0, 0, SUNUM_W, SUNUM_H, RENK.zemin).kutu(0.8, 2.35, 1.6, 0.08, RENK.ana);
+        kapak.metin(0.8, 2.6, 11.5, 1.2, { t: "İş Analizi Yönetim Raporu", sz: 40, b: true, bosluk: 0 });
+        kapak.metin(0.8, 3.8, 11.5, 1.6, [
+            { t: `${tarihFormatlaTR(bugun())} · Görüşme dönemi ${tarih}`, sz: 18, renk: RENK.soluk },
+            { t: `Kapsam: ${v.n} çalışan, ${v.bolumler.length} bölüm${filtre.length ? ` · Filtre: ${filtre.join(", ")}` : ""}`, sz: 18, renk: RENK.soluk },
+            { t: "Kişi adı içermez; bulgular çalışan beyanlarına dayanır.", sz: 14, renk: RENK.soluk }]);
+        return [kapak, ...tanimlar.map((t, i) => { const s = icerikSlayti(t.baslik, t.alt, i + 2, toplamNo); t.ciz(s); return s; })].map((s) => s.xml());
+    }
+
+    // Asgari Office teması (yazı tipleri ve renkler)
+    const SUNUM_TEMA = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Analiz"><a:themeElements>
+        <a:clrScheme name="Analiz"><a:dk1><a:srgbClr val="172033"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1D4ED8"/></a:dk2><a:lt2><a:srgbClr val="F3F6FB"/></a:lt2>
+        <a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="93B4F8"/></a:accent2><a:accent3><a:srgbClr val="667085"/></a:accent3><a:accent4><a:srgbClr val="B42318"/></a:accent4>
+        <a:accent5><a:srgbClr val="166534"/></a:accent5><a:accent6><a:srgbClr val="9A3412"/></a:accent6><a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="1D4ED8"/></a:folHlink></a:clrScheme>
+        <a:fontScheme name="Analiz"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>
+        <a:fmtScheme name="Analiz"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
+        <a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
+        <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>
+        <a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>
+        </a:themeElements></a:theme>`;
+
+    function sunumDosyasi(slaytlar) {
+        const zip = new PizZip();
+        const n = slaytlar.length;
+        const ust = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+        const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const CT = "application/vnd.openxmlformats-officedocument.presentationml";
+        zip.file("[Content_Types].xml", `${ust}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
+            <Override PartName="/ppt/presentation.xml" ContentType="${CT}.presentation.main+xml"/>
+            <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${CT}.slideMaster+xml"/>
+            <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="${CT}.slideLayout+xml"/>
+            <Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>
+            <Override PartName="/ppt/presProps.xml" ContentType="${CT}.presProps+xml"/><Override PartName="/ppt/viewProps.xml" ContentType="${CT}.viewProps+xml"/>
+            <Override PartName="/ppt/tableStyles.xml" ContentType="${CT}.tableStyles+xml"/>
+            <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+            ${slaytlar.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="${CT}.slide+xml"/>`).join("")}</Types>`);
+        zip.file("_rels/.rels", `${ust}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Type="${REL}/officeDocument" Target="ppt/presentation.xml"/>
+            <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
+        zip.file("docProps/core.xml", `${ust}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+            <dc:title>İş Analizi Yönetim Raporu</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`);
+        zip.file("ppt/presentation.xml", `${ust}<p:presentation ${NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>
+            <p:sldIdLst>${slaytlar.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 10}"/>`).join("")}</p:sldIdLst>
+            <p:sldSz cx="${emu(SUNUM_W)}" cy="${emu(SUNUM_H)}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`);
+        zip.file("ppt/_rels/presentation.xml.rels", `${ust}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Type="${REL}/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="${REL}/theme" Target="theme/theme1.xml"/>
+            <Relationship Id="rId3" Type="${REL}/presProps" Target="presProps.xml"/><Relationship Id="rId4" Type="${REL}/viewProps" Target="viewProps.xml"/>
+            <Relationship Id="rId5" Type="${REL}/tableStyles" Target="tableStyles.xml"/>
+            ${slaytlar.map((_, i) => `<Relationship Id="rId${i + 10}" Type="${REL}/slide" Target="slides/slide${i + 1}.xml"/>`).join("")}</Relationships>`);
+        zip.file("ppt/presProps.xml", `${ust}<p:presentationPr ${NS}/>`);
+        zip.file("ppt/viewProps.xml", `${ust}<p:viewPr ${NS}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`);
+        zip.file("ppt/tableStyles.xml", `${ust}<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`);
+        zip.file("ppt/theme/theme1.xml", SUNUM_TEMA);
+        zip.file("ppt/slideMasters/slideMaster1.xml", `${ust}<p:sldMaster ${NS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>${GRUP}</p:spTree></p:cSld>
+            <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
+            <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>
+            <p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="3200"/></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:defRPr sz="1800"/></a:lvl1pPr></p:bodyStyle><p:otherStyle><a:lvl1pPr><a:defRPr sz="1800"/></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>`);
+        zip.file("ppt/slideMasters/_rels/slideMaster1.xml.rels", `${ust}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="${REL}/theme" Target="../theme/theme1.xml"/></Relationships>`);
+        zip.file("ppt/slideLayouts/slideLayout1.xml", `${ust}<p:sldLayout ${NS} type="blank" preserve="1"><p:cSld name="Boş"><p:spTree>${GRUP}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`);
+        zip.file("ppt/slideLayouts/_rels/slideLayout1.xml.rels", `${ust}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Type="${REL}/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`);
+        slaytlar.forEach((xml, i) => {
+            zip.file(`ppt/slides/slide${i + 1}.xml`, xml);
+            zip.file(`ppt/slides/_rels/slide${i + 1}.xml.rels`, `${ust}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                <Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`);
+        });
+        void n;
+        return zip.generate({ type: "blob", mimeType: `${CT}.presentation`, compression: "DEFLATE" });
+    }
+
+    function sunumIndir() {
+        const liste = filtreliKayitlar();
+        if (!liste.length) return;
+        const slaytlar = sunumSlaytlari(liste);
+        saveAs(sunumDosyasi(slaytlar), `yonetim-raporu-sunum-${bugun()}.pptx`);
+        mesajGoster(`${slaytlar.length} slaytlık sunum indirildi (filtreler uygulandı; kişi adı içermez).`);
+    }
+
     function raporAnalizi(liste) {
         return {
             html: `<div class="admin-tanim-arac">
                     <button type="button" class="button primary small" data-rapor-word>Word indir</button>
                     <button type="button" class="button ghost small" data-rapor-yazdir>Yazdır / PDF</button>
+                    <button type="button" class="button ghost small" data-rapor-pptx>PowerPoint indir</button>
                     <span class="admin-not">Filtreler rapora uygulanır; bir bölüm seçerek bölüm raporu alabilirsiniz. Rapor kişi adı içermez.</span>
                 </div>
                 ${yonetimRaporuHtml(liste)}`,
@@ -4872,6 +5115,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         if (e.target.closest("[data-takip-word]")) { takipWordIndir(); return; }
         if (e.target.closest("[data-rapor-word]")) { raporWordIndir(); return; }
         if (e.target.closest("[data-rapor-yazdir]")) { raporYazdir(); return; }
+        if (e.target.closest("[data-rapor-pptx]")) { sunumIndir(); return; }
         if (e.target.closest("[data-iklim-anonim]")) { durum.iklimAnonim = !durum.iklimAnonim; ciz(); return; }
         if (e.target.closest("[data-perf-word]")) { perfWordIndir(); return; }
         const perfToplu = e.target.closest("[data-perf-toplu]");

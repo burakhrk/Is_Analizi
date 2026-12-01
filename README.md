@@ -122,6 +122,11 @@ eğitim, performans, çalışma koşulları, çalışma iklimi (yalnızca toplu 
 memnuniyet, öneri temaları, bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
 geçen kayıtlı kişi adları maskelenir. Filtrelere uyar
 (bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
+**PowerPoint indir** aynı veriden 16:9 bir sunum (.pptx, ~18 slayt) üretir: kapak,
+yönetici özeti, aksiyonlar, öncelikli bölümler, kadro, kapasite, işe alım, eğitim,
+performans, çalışma koşulları, iklim (yalnızca toplu sayılar), memnuniyet, öneri
+temaları ve yöntem. Grafikler PowerPoint şekilleridir, metinler düzenlenebilir; dosya
+tarayıcıda, dış kütüphane indirilmeden oluşturulur ve kişi adı içermez.
 **Çalışma Koşulları** sekmesi olumsuz çalışma koşullarını gösterir: bölüm risk kartı
 (en yüksek iş kazası riski, başlıca ortam koşulları, fiziksel efor, fazla mesai ve nöbet,
 kapasite doluluğu, memnuniyet), şiddet × sıklık risk matrisi ve yüksek riskli çalışanlar,
