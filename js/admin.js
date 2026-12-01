@@ -3671,7 +3671,6 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         if (ucret && ucret[1] / v.n >= 0.25) ekle("Orta", "Ücret ve yan haklar", `${ucret[1]} kişi ücret, prim ya da yan hak önerisinde bulunuyor; prim / ödül sistemi ve yan haklar değerlendirilmeli.`, "Üst yönetim, İK");
         if (v.orgIsteyen) ekle("Orta", "Organizasyon", `${v.orgIsteyen} kişi organizasyon şemasında değişiklik öneriyor (İşin Analizi > Organizasyon); öneriler yönetimle değerlendirilmeli.`, "Üst yönetim");
         if (v.otomasyonSaat >= 20) ekle("Düşük", "Verimlilik", `Ayda yaklaşık ${dk(v.otomasyonSaat)} saat tekrarlayan veri, evrak ve iletim işi var; sistem entegrasyonu ve form otomasyonu için değerlendirilmeli.`, "Bilgi işlem, ilgili birimler");
-        if (v.asiri) ekle("Düşük", "Veri kalitesi", `${v.asiri} kişinin süre beyanı kapasitenin 1,5 katını aşıyor; görüşmeciyle gözden geçirilip panelde düzeltilmeli.`, "Görüşmeciler");
         return a;
     }
 
@@ -3803,12 +3802,6 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         ].filter(Boolean);
         const aksiyon = raporAksiyonlari(v);
         if (e.kontrolsuz) aksiyon.push(["Orta", "Kontrol ve onay", `${e.kontrolsuz} iş için kontrol / onay eden belirtilmemiş; kontrol noktaları ve sorumluları tanımlanmalı.`, "Birim yöneticileri, Kalite"]);
-        // Hata (yer değiştirmiş / yanlış departman) kesindir; uyarı (bölüm yerine üst birim) departman düzeyindeki roller için doğru olabilir
-        const orgHata = e.orgKontrol.filter((x) => x.tur === "hata").length, orgUyari = e.orgKontrol.filter((x) => x.tur === "uyari").length;
-        if (orgHata || orgUyari) aksiyon.push(["Düşük", "Veri kalitesi", [
-            orgHata ? `${orgHata} kayıtta bölüm / departman hatalı (yer değiştirmiş ya da yanlış departman)` : "",
-            orgUyari ? `${orgUyari} kayıtta bölüm yerine üst birim yazılmış (departman düzeyindeki roller için doğru olabilir, kontrol edilmeli)` : ""
-        ].filter(Boolean).join("; ") + `. Organizasyon sekmesinde ${sozluk._yapi ? "" : "yapı onaylanıp "}kayıtlar düzeltilmeli${sozluk._yapi ? "" : " (yapı onaylanmadı; sayılar panel tahminidir)"}.`, "Görüşmeciler, İK"]);
         const sira = { "Yüksek": 0, "Orta": 1, "Düşük": 2 };
         aksiyon.sort((a, b) => sira[a[0]] - sira[b[0]]);
 
@@ -3919,8 +3912,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             ["Organizasyon ve kadro", `${rTablo(["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Kapasite doluluğu (beyan)", "En yüksek kaza riski", "Başlıca ortam koşulları", "Fazla mesai (saat/ay)"], bolumSatir)}
                 <p><strong>Organizasyon yapısı</strong> (Organizasyon sekmesindeki tanım${sozluk._yapi ? "" : "; henüz onaylanmamış, panel önerisi"}):</p>
                 <ul>${e.orgAgac.map((x) => `<li><strong>${esc(x.d)}</strong>${x.altlar.length ? `: ${esc(x.altlar.join(", "))}` : ""}</li>`).join("")}</ul>
-                <p>${e.orgKontrol.filter((x) => x.tur === "hata").length} kayıtta bölüm / departman hatalı, ${e.orgKontrol.filter((x) => x.tur === "uyari").length} kayıtta bölüm yerine üst birim yazılmış.
-                    ${v.orgIsteyen} kişi organizasyon şemasında değişiklik öneriyor; ${v.devret} iş, yapan kişi tarafından başka bir kadroya ait görülüyor.</p>`],
+                <p>${v.orgIsteyen} kişi organizasyon şemasında değişiklik öneriyor; ${v.devret} iş, yapan kişi tarafından başka bir kadroya ait görülüyor.</p>`],
             ...(vardiyaVar ? [["Bölüm ve vardiya kırılımı", `<p class="admin-not">Vardiyalar görüşmede söylendiği gibi, çoğunlukla vardiya amirinin adıyla anılır; farklı yazımlar
                     Ad Eşleme sekmesinde birleştirilebilir. İklim işareti gizlilik için 3 kişiden küçük vardiyalarda gösterilmez.</p>
                 <p><strong>Bölüm × vardiya</strong> (kişi sayısı):</p>
@@ -3972,7 +3964,6 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 <li>Risk değerlendirmesi çalışanın algısıdır; İSG uzmanının risk değerlendirmesiyle karşılaştırılmalıdır.</li>
                 <li>Görüşülmeyen çalışanlar kapsama girmez; birimdeki tüm kadroyu temsil etmeyebilir.</li>
                 <li>Rapor çalışan adı içermez (vardiyalar amir adıyla anılır); tek kişilik ünvanlar kişiyi belli edebilir. Metinlerde geçen kayıtlı kişi adları maskelenmiştir.</li>
-                <li>Veri durumu: ${v.taslak} kayıt taslak, ${v.gorusmeciYok} kayıtta görüşmeci, ${v.gorevsiz} kayıtta görev bilgisi yok.</li>
             </ul>`]
         ];
         return `<article class="admin-tanim admin-rapor" id="raporBelge">
@@ -4251,8 +4242,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             "Veriler yarı yapılandırılmış iş analizi görüşmelerinden alınmıştır; serbest metin cevaplar anahtar kelimeyle sınıflandırılmıştır.",
             "Görev süreleri çalışan beyanıdır; aynı anda yürüyen işler ayrı yazıldığında toplamlar kapasiteyi aşabilir.",
             "Risk değerlendirmesi çalışanın algısıdır; İSG uzmanının değerlendirmesiyle karşılaştırılmalıdır.",
-            "Görüşülmeyen çalışanlar kapsama girmez. Sunum çalışan adı içermez (vardiyalar amir adıyla anılır); tek kişilik ünvan ve bölümler kişiyi belli edebilir.",
-            `Veri durumu: ${v.taslak} kayıt taslak; ${v.gorusmeciYok} kayıtta görüşmeci adı, ${v.gorevsiz} kayıtta görev bilgisi eksik. Ayrıntılar Word raporundadır.`
+            "Görüşülmeyen çalışanlar kapsama girmez. Sunum çalışan adı içermez (vardiyalar amir adıyla anılır); tek kişilik ünvan ve bölümler kişiyi belli edebilir."
         ].map((t) => ({ t, sz: 16, madde: true, bosluk: 1000 }))));
 
         // Sayfa numaraları: 1 kapak, 2 içindekiler, sonra içerik, en sonda kapanış
