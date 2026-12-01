@@ -2987,11 +2987,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         return [...m.entries()].sort((a, b) => b[1].length - a[1].length || karsilastir(a[0], b[0]));
     };
     // En alt birim: alt bölüm, yoksa ana bölüm (ör. "Fileto", "Kalite")
-    // Alt bölümü olan bir ana bölümde alt bölümü yazılmamış kişiler "Üretim (genel)" olarak ayrılır
+    // Alt bölümü olmayanlar (şef, vardiya amiri gibi bölüm düzeyindeki roller) ana bölüm adıyla gruplanır
     function bolumGruplari(liste) {
         const b = kisiBirimleri(liste);
-        const altiOlan = new Set(liste.filter((k) => b.get(k.id).alt).map((k) => b.get(k.id).ana));
-        return grupla(liste, (k) => { const x = b.get(k.id); return x.alt || (altiOlan.has(x.ana) ? `${x.ana} (genel)` : x.ana); });
+        return grupla(liste, (k) => b.get(k.id).alt || b.get(k.id).ana);
     }
     function anaBolumGruplari(liste) {
         const b = kisiBirimleri(liste);
@@ -3821,7 +3820,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const bolumSatir = v.anaBolumler.flatMap(([ana, ks]) => {
             const altlar = grupla(ks, (k) => v.birim.get(k.id).alt);
             const satirlar = [bolumSatiri(ana, ks)];
-            if (altlar.some(([a]) => a)) altlar.forEach(([a, aks]) => satirlar.push(bolumSatiri(`   ↳ ${a || `${ana} (genel)`}`, aks)));
+            // Ana bölüm satırı bölümün tamamıdır; altında yalnız alt bölümler (bölüm düzeyindeki roller ayrı satır olmaz)
+            altlar.filter(([a]) => a).forEach(([a, aks]) => satirlar.push(bolumSatiri(`   ↳ ${a}`, aks)));
             return satirlar;
         });
         // Kademe bazında işe alım
@@ -4181,7 +4181,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             });
         }
         for (let i = 0; i < bolumSatir.length; i += 10) {
-            ekle(i ? "Kadro ve memnuniyet (devam)" : "Kadro ve memnuniyet", "Bölüm ve alt bölümler (↳) · personel sıkıntısı: belirten kişi sayısı · doluluk: görev süresi / ayda 180 saat", (s) => s.tablo(0.6, 1.9, 12.13,
+            ekle(i ? "Kadro ve memnuniyet (devam)" : "Kadro ve memnuniyet", "Bölüm satırı bölümün tamamıdır; ↳ alt bölümler · personel sıkıntısı: belirten kişi sayısı · doluluk: görev süresi / ayda 180 saat", (s) => s.tablo(0.6, 1.9, 12.13,
                 ["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Kapasite doluluğu", "En yüksek kaza riski", "Fazla mesai (saat/ay)"],
                 bolumSatir.slice(i, i + 10).map((r) => [{ t: r[0], b: true }, r[1], r[2], r[3], r[4], { t: r[5], renk: r[5] === "Yüksek" ? RENK.kirmizi : RENK.koyu, b: r[5] === "Yüksek" }, r[7]]),
                 [2.4, 0.8, 1.3, 1.6, 1.7, 1.8, 1.8], { sz: 12 }), !i);

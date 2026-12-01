@@ -151,8 +151,8 @@ geçen kayıtlı kişi adları maskelenir. Filtrelere uyar
 (bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
 Bölüm sayıları ve bölüm tabloları Organizasyon sekmesindeki yapıya göre hesaplanır:
 ana bölüm (Üretim, Kalite…) ve alt bölüm (Fileto, Donuk…; tabloda "↳"); formda alanlar
-ters ya da eksik yazılmışsa da kişi doğru yere düşer, alt bölümü yazılmamış kişiler
-"Üretim (genel)" olarak ayrılır. Sunum sayı odaklıdır: yüzde yerine "31 / 48" gösterilir.
+ters ya da eksik yazılmışsa da kişi doğru yere düşer, alt bölümü olmayan kişiler (şef,
+vardiya amiri gibi bölüm düzeyindeki roller) ana bölüm satırında sayılır. Sunum sayı odaklıdır: yüzde yerine "31 / 48" gösterilir.
 **PowerPoint indir** aynı veriden 16:9 bir sunum (.pptx, ~24 slayt) üretir: logolu
 kapak, içindekiler, "bir bakışta" göstergeleri, yönetici özeti, öncelik renkli
 aksiyonlar, öncelikli bölümler, kadro, kapasite, işe alım, eğitim, performans, çalışma
