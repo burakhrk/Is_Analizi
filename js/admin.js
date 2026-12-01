@@ -2231,7 +2231,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const sertifikaYanit = kr.filter((x) => x.sertifikaCevap).length;
         const yokDiyen = kr.filter((x) => x.sertifikaYok).length;
         const sertifikalar = sayim((x) => x.sertifikalar);
-        sertifikalar.forEach(([s, d]) => ekle("Belge", "Lisans / sertifika", s, d, durumAdi(d)));
+        sertifikalar.forEach(([s, d]) => (ISE_GIRIS_BELGELERI.has(s) ? ekle("Belge", "Lisans / sertifika", s, d, "İşe girişte verilir", "ön şart değil")
+            : ekle("Belge", "Lisans / sertifika", s, d, durumAdi(d))));
         if (!sertifikalar.length) ekle("Belge", "Lisans / sertifika", yokDiyen ? "Gerekmiyor" : "-", yokDiyen, yokDiyen ? "Şart yok" : "Veri yok", yokDiyen ? `${yokDiyen} kişi "yok" dedi` : "");
         else if (yokDiyen) satirlar[satirlar.length - 1].detay = `${yokDiyen} kişi "yok" dedi`;
         const digerSert = sayim((x) => x.digerSertifika.map((m) => m.replace(/\s+/g, " ")));
@@ -2346,10 +2347,13 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // =====================================================================
     const ONCELIKLER = ["Düşük", "Orta", "Yüksek"];
     const EGITIM_TURLERI = {
-        isg: "İSG (yasal)", gida: "Gıda güvenliği / hijyen", mesleki: "Mesleki / teknik", sistem: "Sistem / bilgisayar",
+        isg: "İSG (riske özel)", gida: "Gıda güvenliği / kalite", mesleki: "Mesleki / teknik", sistem: "Sistem / bilgisayar",
         yonetim: "Yönetim ve liderlik", gelisim: "İletişim ve koordinasyon", uyum: "Uyum / iş başı", capraz: "Çapraz eğitim (yedek)"
     };
     const TEMEL_ISG = "Temel İSG eğitimi (yasal, periyodik)";
+    // İşe girişte tüm çalışanlara verilen eğitimler ihtiyaç listesine alınmaz (temel İSG, hijyen / sanitasyon)
+    const ISE_GIRIS_NOTU = "Temel İSG ve hijyen / sanitasyon eğitimi işe girişte tüm çalışanlara verildiği için ihtiyaç listesinde yer almaz.";
+    const ISE_GIRIS_BELGELERI = new Set(["Hijyen belgesi"]);
 
     const FAKTOR_EGITIM = {
         kimyasal: "Kimyasal madde güvenliği ve KKD kullanımı",
@@ -2371,7 +2375,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         ["Yasal bildirimler ve mevzuat", "mesleki", ["sgk", "bildirim", "yasal", "mevzuat", "kimlik"]],
         ["Muhasebe kayıtları ve fatura", "mesleki", ["muhasebe", "fatura", "odeme", "irsaliye", "cari"]],
         ["Stok ve depo yönetimi", "mesleki", ["stok", "sayim", "depo"]],
-        ["Hijyen ve sanitasyon", "gida", ["hijyen", "temizlik", "sanitasyon", "kontaminas"]],
+        ["Hijyen ve sanitasyon uygulaması (tekrar)", "gida", ["hijyen", "temizlik", "sanitasyon", "kontaminas"]],
         ["Paketleme standartları", "mesleki", ["paket", "vakum", "ambalaj"]],
         ["Sevkiyat ve sipariş hazırlama", "mesleki", ["sevkiyat", "yukle", "siparis", "tir", "nakil", "tonaj", "ihracat"]],
         ["Ürün ayrımı, kasa ve palet düzeni", "mesleki", ["kasa", "strafor", "palet", "karis", "pula", "yanlis balig", "ayni str"]],
@@ -2425,8 +2429,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const kazaYuksek = c.risk_kaza_siddet === "Yüksek" || c.risk_kaza_siklik === "Yüksek";
         const meslekYuksek = isaretli(c.risk_meslek_var) && (c.risk_meslek_siddet === "Yüksek" || c.risk_meslek_siklik === "Yüksek");
 
-        // İSG
-        ekle(TEMEL_ISG, "isg", kazaYuksek ? 2 : 1, kazaYuksek ? "iş kazası riski yüksek" : "tüm çalışanlar için yasal yükümlülük");
+        // İSG (temel İSG işe girişte verilir; burada yalnız riske özel eğitimler)
         const faktorler = new Set((c.ortam_faktor || []).map((x) => String(x).split(":")[1]));
         Object.entries(FAKTOR_EGITIM).forEach(([f, konu]) => {
             if (faktorler.has(f)) ekle(konu, "isg", meslekYuksek || (f === "kimyasal" && kazaYuksek) ? 2 : 1, `ortam koşulu: ${SORULAR.find((s) => s.id === "ortam_faktor")?.secenekler.find((o) => o.deger === f)?.etiket || f}`);
@@ -2437,11 +2440,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         if (iceriyor(ekipman, ["transpalet", "handlift", "akulu", "palet kald"]).length) ekle("Transpalet / handlift güvenli kullanım", "isg", 1, "transpalet / handlift kullanıyor");
         if (iceriyor(ekipman, ["bicak", "makas", "testere"]).length) ekle("Kesici alet güvenliği", "isg", kazaYuksek ? 2 : 1, "kesici alet kullanıyor");
 
-        // Gıda güvenliği
-        const ortamlar = c.ortamlar || [];
-        const mutfak = /mutfak|yemekhane|asci/.test(siklikNormal(`${alanDegeri(k, "bolum")} ${alanDegeri(k, "departman")} ${alanDegeri(k, "unvan_pozisyon")}`));
-        if (ortamlar.includes("atolye") || mutfak) ekle("Hijyen eğitimi (gıda ile çalışanlar)", "gida", 2, mutfak ? "mutfak / yemekhane" : "üretim alanında çalışıyor");
-        else if (ortamlar.includes("depo") || ortamlar.includes("lab")) ekle("Hijyen eğitimi (gıda ile çalışanlar)", "gida", 1, "depo / laboratuvar");
+        // Gıda güvenliği (hijyen / sanitasyon işe girişte verilir; burada yalnız kalite sistemleri)
         const kaliteBelge = kisiKriterleri(k).sertifikalar.filter((s) => /HACCP|BRC|IFS|ISO|Gıda güvenliği|Helal|GlobalG|ASC/.test(s));
         if (kaliteBelge.length) ekle("Kalite ve gıda güvenliği sistemleri", "gida", 1, `pozisyon için belirtilen: ${kaliteBelge.join(", ")}`);
 
@@ -2517,9 +2516,9 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return { ...isiHucre(n ? (n / ks.length) * 100 : null), t: String(n), h: n ? String(n) : "-" };
         })]);
         return {
-            html: `<p class="admin-not">${EGITIM_UYARI}</p>
+            html: `<p class="admin-not">${EGITIM_UYARI}</p><p class="admin-not">${ISE_GIRIS_NOTU}</p>
                 ${altBaslik("Eğitim planı", `${satirlar.length} konu; yüksek öncelikli önce`)}${tabloHtml(basliklar, tablo)}
-                ${altBaslik("Bölüm ve eğitim türü", "ihtiyacı olan kişi sayısı (temel İSG hariç; koyu = bölümün büyük kısmı)")}
+                ${altBaslik("Bölüm ve eğitim türü", "ihtiyacı olan kişi sayısı (işe giriş eğitimleri hariç; koyu = bölümün büyük kısmı)")}
                 ${tabloHtml(["Bölüm", ...turler.map((t) => EGITIM_TURLERI[t])], matris)}`,
             csv: csvVerisi(basliklar, tablo)
         };
@@ -2535,7 +2534,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             { t: x.map((i) => `${i.konu} [${ONCELIKLER[i.oncelik]}]`).join("; "),
                 h: x.map((i) => `<span title="${esc(i.nedenler.join("; "))}">${i.oncelik === 2 ? "<strong>" : ""}${esc(i.konu)}${i.oncelik === 2 ? "</strong>" : ""}</span>`).join(" · ") || "-" }]);
         return {
-            html: `<p class="admin-not">Temel İSG eğitimi herkes için geçerli olduğundan listede gösterilmez. Kalın olanlar yüksek önceliklidir; gerekçe için konunun üzerine gelin.</p>
+            html: `<p class="admin-not">${ISE_GIRIS_NOTU} Kalın olanlar yüksek önceliklidir; gerekçe için konunun üzerine gelin.</p>
                 ${tabloHtml(basliklar, tablo)}`,
             csv: csvVerisi(basliklar, tablo)
         };
@@ -3765,7 +3764,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 <p><strong>Yetki uyumu:</strong> ${e.yetkiIsteyen.length} kişi mevcut yetkileri dışında olması gereken yetkiler belirtiyor${e.yetkiTema.length ? `; sık geçen ifadeler: ${esc(e.yetkiTema.map((t) => `${t.kelime} (${t.kisi})`).join(", "))}` : ""}.</p>`],
             ["Görev tanımı ve işe alım kriterleri", `<p class="admin-not">Kademe bazında görüşmelerden çıkarılan öneriler; tüm kriterler ve ünvan bazında görev tanımları panelin Görev Tanımı sekmesinden alınabilir.</p>
                 ${rTablo(["Kademe", "Görüşme", "Asgari eğitim", "Deneyim", "Temel yetkinlikler", "Fiziksel efor", "İş başı eğitimi"], kademeSatir)}`],
-            ["Eğitim ihtiyaçları", `<p>Temel İSG eğitimi tüm çalışanlar için yasal yükümlülüktür. Eğitim türlerine göre ihtiyacı olan kişi sayısı:</p>
+            ["Eğitim ihtiyaçları", `<p>${ISE_GIRIS_NOTU} Eğitim türlerine göre ihtiyacı olan kişi sayısı:</p>
                 ${rTablo(["Tür", "Kişi"], cubukSatir(egitimTur, v.n))}
                 <p>Öncelikli konular:</p>
                 ${rTablo(["Eğitim konusu", "Tür", "Kişi", "Yüksek öncelikli"], v.egitimListe.slice(0, 12).map((x) => [x.konu, EGITIM_TURLERI[x.tur], x.kisi, x.yuksek]))}`],
@@ -4032,7 +4031,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         });
         ekle("İşe alım kriterleri", "Kademe bazında görüşmelerden çıkarılan öneriler", (s) =>
             s.tablo(0.6, 1.9, 12.13, ["Kademe", "Görüşme", "Asgari eğitim", "Deneyim", "Temel yetkinlikler"], kademeSatir.map((r) => [{ t: r[0], b: true }, r[1], r[2], kisa(r[3], 30), kisa(r[4], 80)]), [1.6, 1.0, 1.6, 2.0, 5.9], { sz: 12 }));
-        ekle("Eğitim ihtiyaçları", "Temel İSG eğitimi tüm çalışanlar için yasal yükümlülüktür", (s) => {
+        ekle("Eğitim ihtiyaçları", "Temel İSG ve hijyen / sanitasyon işe girişte verildiği için listede yok", (s) => {
             s.cubuk(0.6, 1.95, 6.4, egitimTur, { toplam: v.n, etiketW: 2.6, satirH: 0.55, sz: 12 });
             s.kutu(7.3, 1.9, 5.43, 4.75, RENK.zemin, "roundRect", 4000);
             s.metin(7.55, 2.05, 5.0, 0.4, { t: "Öncelikli konular (kişi)", sz: 14, b: true, renk: RENK.laci, bosluk: 0 });

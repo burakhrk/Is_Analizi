@@ -113,13 +113,15 @@ amaç, performans göstergesi, çalışma yeri %100, yetkiler, mevzuat, ortam ve
 sahibi beyanı) kişi bazında uygular ve her kaydı TAMAM / İNCELE olarak işaretler. **İşin Analizi > Özet** bu bölümün değerlemeye girmediğini
 belirtir, 3 kişiden küçük bölümlerin oranlarını gizler ve personel ihtiyacını işin
 fiziksel gereği (palet, buz, taşıma) üzerinden sayar.
-**Eğitim** sekmesi eğitim ihtiyaçlarını çıkarır: İSG (risk, ortam koşulu, ekipman),
-hijyen ve kalite sistemleri, olası hatalardan mesleki konular (kurum dışına yansıyan,
+**Eğitim** sekmesi eğitim ihtiyaçlarını çıkarır: riske özel İSG (ortam koşulu, ekipman),
+kalite sistemleri, olası hatalardan mesleki konular (kurum dışına yansıyan,
 giderilemeyen ya da yalnızca kişinin fark ettiği hatalar yüksek öncelik), uyum süresi,
 liderlik, çapraz eğitim (vekâlet edeni olmayanlar), sistem ve koordinasyon. Eğitim
 planı, kişi bazında liste, bölüm × tür tablosu ve iç eğitmen adayları üretir. Form
 kişinin sahip olduğu belge ve eğitimleri sormadığından bunlar öneridir; kişisel
-eğitim kayıtlarıyla karşılaştırılmalıdır.
+eğitim kayıtlarıyla karşılaştırılmalıdır. Temel İSG ve hijyen / sanitasyon eğitimi işe
+girişte tüm çalışanlara verildiği için listelere alınmaz (raporlarda tek satırla belirtilir);
+hijyen belgesi işe alım kriterlerinde ön şart değil, "işe girişte verilir" olarak görünür.
 **Performans** sekmesi ünvan, kademe ya da kişi için performans standardı taslağı
 önerir: verimlilik (zaman payı en yüksek görevler), kalite (olası hatalar), zamanlılık
 (gönderilen belgeler), uyum (yapılan kontroller), yönetim (bağlı personel) ve güvenlik;
