@@ -1780,18 +1780,59 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         return [...sayac.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d);
     }
 
+    // Standart İş Tanımı (F-04) taslağı: role yazılır, kişiye değil (İş Analizi Uygulayıcı El Kitabı, Bölüm 5).
+    // Kişi adı içermez; metinlerde geçen kayıtlı adlar maskelenir.
+    const AMAC_AZAMI_KELIME = 30;
+    function amacKontrolu(metin) {
+        const m = String(metin ?? "").trim();
+        if (!m) return { tamam: false, not: "amaç cümlesi yok" };
+        const kelime = m.split(/\s+/).filter(Boolean).length;
+        const cumle = m.split(/[.!?]+\s/).filter((x) => x.trim()).length;
+        const sorun = [kelime > AMAC_AZAMI_KELIME ? `${kelime} kelime (en çok ${AMAC_AZAMI_KELIME})` : "", cumle > 1 ? `${cumle} cümle (tek cümle olmalı)` : "",
+            /m[ae]k\.?$/i.test(m) ? "" : "eylemle bitmiyor ([fiil] + [ne / kim için] + [hangi sonuç için])"].filter(Boolean);
+        return { tamam: !sorun.length, not: sorun.join("; ") };
+    }
+    // Paylar toplamı tam 100 olacak şekilde yuvarlanır (en büyük kalan yöntemi)
+    function yuzdeDagit(degerler) {
+        const toplam = degerler.reduce((a, b) => a + b, 0);
+        if (!toplam) return degerler.map(() => null);
+        const ham = degerler.map((d) => (d / toplam) * 100);
+        const taban = ham.map(Math.floor);
+        let kalan = 100 - taban.reduce((a, b) => a + b, 0);
+        ham.map((h, i) => [h - taban.at(i), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (kalan > 0) { taban.splice(i, 1, taban.at(i) + 1); kalan--; } });
+        return taban;
+    }
+
     function gorevTanimiHtml(secim) {
         const ks = secim.kisiler;
         const tek = ks.length === 1;
-        const metinler = (alan) => enSik(ks.map((k) => k.cevaplar[alan]));
+        const gizle = (m) => raporGizli(String(m ?? ""));
+        const metinler = (alan) => enSik(ks.map((k) => k.cevaplar[alan])).map(gizle);
         const liste_ = (dizi) => (dizi.length ? `<ul>${dizi.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : `<p class="admin-not">-</p>`);
         const paragraf = (dizi) => (dizi.length ? dizi.map((d) => `<p>${esc(d)}</p>`).join("") : `<p class="admin-not">-</p>`);
-        const gruplar = gorevGruplari(gorevSatirlari(ks), true).sort((a, b) => (b.ortYuzde ?? -1) - (a.ortYuzde ?? -1));
-        const gorevSatir = gruplar.slice(0, 20).map((g) => `<tr><td>${esc(g.metin)}</td><td class="admin-sayi">${g.ortYuzde == null ? "-" : yuzdeMetni(g.ortYuzde)}</td>
-            <td>${g.surekli >= g.araSira ? "Sürekli" : "Ara sıra"}</td>${tek ? "" : `<td class="admin-sayi">${g.kisiler.length}/${ks.length}</td>`}</tr>`).join("");
+        const bekleniyor = (ne) => `<p class="admin-not">Kanıt bekleniyor: ${esc(ne)}</p>`;
+
+        // Görevler: en çok 12 satır, zaman payları toplamı %100 (toplu aylık süreye göre)
+        const gruplar = gorevGruplari(gorevSatirlari(ks), true).sort((a, b) => b.aylik - a.aylik || (b.ortYuzde ?? -1) - (a.ortYuzde ?? -1));
+        const gosterilen = gruplar.length > 12 ? gruplar.slice(0, 11) : gruplar;
+        const diger = gruplar.length > 12 ? gruplar.slice(11) : [];
+        const paylar = yuzdeDagit([...gosterilen.map((g) => g.aylik), ...(diger.length ? [diger.reduce((t, g) => t + g.aylik, 0)] : [])]);
+        const gorevSatir = [
+            ...gosterilen.map((g, i) => `<tr><td>${esc(gizle(g.metin))}</td><td class="admin-sayi">${paylar.at(i) == null ? "-" : `%${paylar.at(i)}`}</td>
+                <td>${g.surekli >= g.araSira ? "Sürekli" : "Ara sıra"}</td>${tek ? "" : `<td class="admin-sayi">${g.kisiler.length}/${ks.length}</td>`}</tr>`),
+            ...(diger.length ? [`<tr><td>Diğer görevler (${diger.length} kalem, düşük paylı)</td><td class="admin-sayi">${paylar.at(-1) == null ? "-" : `%${paylar.at(-1)}`}</td><td>-</td>${tek ? "" : "<td></td>"}</tr>`] : [])
+        ].join("");
+
+        const amaclar = metinler("rol_amaci");
+        const amac = amacKontrolu(amaclar[0]);
+        const ciktilar = enSik(ks.flatMap((k) => (k.cevaplar.giden_belgeler || []).map((r) => [r.belge, r.yer_amac].map((x) => String(x ?? "").trim()).filter((x) => x && !anlamsizMi(x) && !YOK_DEGER.test(x)).join(" → ")))).map(gizle).slice(0, 5);
         const yetkiSoru = SORULAR.find((s) => s.id === "yetkiler");
         const yetkiler = (yetkiSoru?.secenekler || []).map((s) => ({ s, n: ks.filter((k) => (k.cevaplar.yetkiler || []).includes(s.deger)).length })).filter((x) => x.n);
-        const kontaklar = (alan) => enSik(ks.flatMap((k) => (k.cevaplar[alan] || []).map((r) => [r.kisi, r.konu].map((x) => String(x ?? "").trim()).filter((x) => x && !anlamsizMi(x)).join(" – "))));
+        const beyanKpi = enSik(ks.flatMap((k) => beyanGostergeleri(k.cevaplar))).map(gizle).slice(0, 6);
+        const taslakKpi = beyanKpi.length >= 3 ? [] : grupGostergeleri(ks).sort((a, b) => b.destek - a.destek).slice(0, 6 - beyanKpi.length).map((g) => `${g.gosterge} (${g.boyut.toLocaleLowerCase("tr-TR")}; taslak gösterge)`);
+        const kpi = [...beyanKpi, ...taslakKpi];
+        const mevzuat = metinler("politika_prosedur").filter((m) => !YOK_DEGER.test(m)).slice(0, 6);
+        const kontaklar = (alan) => enSik(ks.flatMap((k) => (k.cevaplar[alan] || []).map((r) => [r.kisi, r.konu].map((x) => String(x ?? "").trim()).filter((x) => x && !anlamsizMi(x)).join(" – ")))).map(gizle);
         const sertifikalar = enSik(ks.flatMap((k) => (k.cevaplar.lisans_sertifikalar || []).flatMap(listeMaddeleri))).filter((s) => !YOK_DEGER.test(s));
         const sistemler = enSik(ks.flatMap((k) => (k.cevaplar.sistemler || []).flatMap(listeMaddeleri).map(sistemAdi)));
         const araclar = enSik(ks.flatMap((k) => (k.cevaplar.araclar || []).flatMap(listeMaddeleri)));
@@ -1799,8 +1840,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const riskler = [["İş kazası", ks.map((k) => k.cevaplar.risk_kaza_siddet)], ["Meslek hastalığı", ks.filter((k) => isaretli(k.cevaplar.risk_meslek_var)).map((k) => k.cevaplar.risk_meslek_siddet)],
             ["Trafik kazası", ks.filter((k) => isaretli(k.cevaplar.risk_trafik_var)).map((k) => k.cevaplar.risk_trafik_siddet)]]
             .map(([ad, d]) => [ad, enSik(d.filter((x) => RISK_SEVIYE.includes(x)))[0]]).filter(([, s]) => s);
-        const bagli = enSik(ks.flatMap((k) => (k.cevaplar.personel_unvanlar || []).map((r) => [r.unvan, r.sayi].map((x) => String(x ?? "").trim()).filter(Boolean).join(": "))));
-        // İşe alım kriterleri: yapılandırılmış profil (yetkinliklerde temel olanların hepsi, tercihlerden en sık 4'ü)
+        const bagli = enSik(ks.flatMap((k) => (k.cevaplar.personel_unvanlar || []).map((r) => [r.unvan, r.sayi].map((x) => String(x ?? "").trim()).filter(Boolean).join(": ")))).map(gizle);
+        // Nitelikler: yapılandırılmış profil (yetkinliklerde temel olanların hepsi, tercihlerden en sık 4'ü)
         const profil = iseAlimProfili(ks);
         let tercihYetkinlik = 0;
         const kriterler = profil.satirlar.filter((s) => {
@@ -1810,41 +1851,69 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         });
         const kosul = (kriter) => profil.satirlar.filter((s) => s.grup === "Çalışma koşulları" && s.kriter === kriter);
         const destek = (s) => (tek ? "" : ` <span class="admin-not">(${s.destek}/${profil.n})</span>`);
+
+        // İş tanımı kalite kontrol listesi (El Kitabı 5.1); otomatik olarak değerlendirilebilenler işaretlenir
+        const isaret = (tamam) => (tamam === true ? "✓" : tamam === false ? "✗" : "—");
+        const kontroller = [
+            ["Amaç tek cümle, eylemle kurulmuş, en çok 30 kelime", amac.tamam, amac.not],
+            ["Görev sayısı ≤ 12 ve zaman payları toplamı %100", gruplar.length > 0 && paylar.some((p) => p != null), gruplar.length ? "" : "görev yok"],
+            ["Temel çıktılar (3–5 madde)", ciktilar.length >= 3, ciktilar.length < 3 ? `${ciktilar.length} çıktı` : ""],
+            ["Her yetki için sınır ve onay makamı yazılı", false, "görüşmede sorulmadı; birinci yöneticiyle tamamlanmalı"],
+            ["KPI'lar (3–6) hedef kartıyla tutarlı", kpi.length >= 3 ? null : false, kpi.length >= 3 ? "hedef kartıyla karşılaştırılmalı" : `${kpi.length} gösterge`],
+            ["Nitelikler rolün gereği; kişinin ek niteliği yok", null, "görüşmeden çıkarıldı; birim yöneticisi onaylamalı"],
+            ["Çalışma koşulları F-05 ve gözlemle tutarlı", null, "saha gözlemiyle doğrulanmalı"],
+            ["Mevzuat / denetim temas noktaları yazılı ya da 'yok'", mevzuat.length > 0 || null, mevzuat.length ? "" : "belirtilmedi; 'yok' ise öyle yazılmalı"],
+            ["Kişi adı, ücret, performans bilgisi yok", true, "kayıtlı adlar maskelendi"],
+            ["Birinci yönetici imzası", null, "imza bölümünde"]
+        ];
+
         return `<article class="admin-tanim" id="tanimBelge">
             <h2>Görev Tanımı: ${esc(secim.baslik)}</h2>
-            <p class="admin-not">${tek ? `${esc(ks[0].ad)} ile yapılan görüşmeden` : `${ks.length} kişinin görüşmesinden birleştirildi (${esc(ks.map((k) => k.ad).join(", "))})`} · taslaktır, gözden geçirilmelidir</p>
+            <p class="admin-not">Standart iş tanımı (F-04) taslağı · ${tek ? "1 görüşmeden" : `${ks.length} görüşmeden birleştirildi`} · role yazılır, kişiye değil; kişi adı içermez · birinci yönetici onayına kadar taslaktır</p>
             <table class="admin-tanim-kunye"><tbody>
+                <tr><th>Standart unvan</th><td>${esc(secim.baslik)}</td></tr>
                 <tr><th>Kademe</th><td>${esc(enSik(ks.map(kademe))[0] || "-")}</td></tr>
-                <tr><th>Departman / Bölüm</th><td>${esc([...new Set([enSik(ks.map((k) => grupDegeri(k, "departman")))[0], enSik(ks.map((k) => grupDegeri(k, "bolum")))[0]].filter(Boolean))].join(" / ") || "-")}</td></tr>
-                <tr><th>Bağlı olduğu pozisyon</th><td>${esc(metinler("ust_amir_pozisyonu")[0] || "-")}</td></tr>
-                <tr><th>Ayrıca raporladığı</th><td>${esc(enSik(ks.flatMap((k) => (k.cevaplar.diger_iletisim || []).map((r) => r.pozisyon))).join(", ") || "-")}</td></tr>
+                <tr><th>Birim (departman / bölüm)</th><td>${esc([...new Set([enSik(ks.map((k) => grupDegeri(k, "departman")))[0], enSik(ks.map((k) => grupDegeri(k, "bolum")))[0]].filter(Boolean))].join(" / ") || "-")}</td></tr>
+                <tr><th>Raporlama hattı</th><td>${esc(gizle(metinler("ust_amir_pozisyonu")[0] || "-"))}</td></tr>
+                <tr><th>Ayrıca raporladığı</th><td>${esc(enSik(ks.flatMap((k) => (k.cevaplar.diger_iletisim || []).map((r) => r.pozisyon))).map(gizle).join(", ") || "-")}</td></tr>
                 <tr><th>Yönettiği personel</th><td>${esc(bagli.join(", ") || "-")}</td></tr>
+                <tr><th>Görüşülen kadro</th><td>${ks.length} kişi</td></tr>
+                <tr><th>İş ailesi / kariyer hattı</th><td class="admin-not">Analist önerisi bekleniyor</td></tr>
             </tbody></table>
-            <h3>1. Görevin amacı</h3>${paragraf(metinler("rol_amaci"))}
-            <h3>2. Temel görev ve sorumluluklar</h3>
+            <h3>1. İşin amacı</h3>
+            ${amaclar.length ? `<p>${esc(amaclar[0])}</p>${amaclar.length > 1 ? `<p class="admin-not">Diğer ifadeler: ${esc(amaclar.slice(1, 4).join(" · "))}</p>` : ""}` : bekleniyor("amaç cümlesi")}
+            ${amaclar.length && !amac.tamam ? `<p class="admin-not">Düzenlenmeli: ${esc(amac.not)}. Biçim: [fiil] + [ne / kim için] + [hangi sonuç için], tek cümle.</p>` : ""}
+            <h3>2. Temel çıktılar</h3>
+            ${ciktilar.length ? liste_(ciktilar) : bekleniyor("ölçülebilir ürün / hizmet / rapor (3–5 madde)")}
+            <h3>3. Görevler</h3>
             ${gruplar.length ? `<table class="admin-tanim-tablo"><thead><tr><th>Görev</th><th>Zaman payı</th><th>Süreklilik</th>${tek ? "" : "<th>Yapan</th>"}</tr></thead><tbody>${gorevSatir}</tbody></table>
-                ${gruplar.length > 20 ? `<p class="admin-not">+${gruplar.length - 20} görev daha (düşük paylı)</p>` : ""}` : `<p class="admin-not">-</p>`}
-            <h3>3. Yetkiler</h3>
+                <p class="admin-not">Zaman payı, görev sürelerinin toplam içindeki payıdır (toplam %100). Görev metinleri [eylem] + [nesne] + [amaç / ölçüt] biçiminde gözden geçirilmelidir.</p>
+                ${diger.length && (paylar.at(-1) ?? 0) > 25 ? `<p class="admin-not"><strong>Birleştirilmeli:</strong> ${gruplar.length} farklı görev ifadesi var ve ilk 11 görev zamanın yalnızca %${100 - paylar.at(-1)}'ini kapsıyor.
+                    Aynı işi anlatan görevler analistçe birleştirilerek en çok 12 göreve indirilmelidir.</p>` : ""}` : bekleniyor("görev listesi")}
+            <h3>4. Yetki ve onay sınırları</h3>
             ${yetkiler.length ? `<ul>${yetkiler.map(({ s, n }) => `<li>${esc(s.etiket)}${tek ? "" : ` <span class="admin-not">(${n}/${ks.length})</span>`}</li>`).join("")}</ul>` : ""}
             ${paragraf(metinler("mevcut_yetkiler"))}
-            <h3>4. Aranan nitelikler (işe alım kriterleri)</h3>
-            <p class="admin-not">Görüşmelerden çıkarılmış öneridir; kesin kriter birim yöneticisinin onayıyla belirlenmelidir.
+            <p class="admin-not">Her yetki için sayısal sınır (TL / adet) ve onay makamı birinci yöneticiyle yazılmalıdır.</p>
+            <h3>5. Başarı ölçütleri (KPI)</h3>
+            ${kpi.length ? liste_(kpi) : bekleniyor("3–6 gösterge")}
+            <p class="admin-not">Hedef kartı / birim karnesiyle karşılaştırılmalı; "taslak gösterge" olanlar Performans sekmesinden önerilmiştir.</p>
+            <h3>6. İç ve dış arayüzler</h3>
+            <p><strong>Kurum içi:</strong></p>${liste_(kontaklar("ic_kontaklar").slice(0, 10))}
+            <p><strong>Kurum dışı:</strong></p>${liste_(kontaklar("dis_kontaklar").slice(0, 10))}
+            <h3>7. Gerekli nitelikler</h3>
+            <p class="admin-not">Rolün gerektirdiği asgari nitelikler; kişinin ek niteliği yazılmaz. Görüşmelerden çıkarılmış öneridir, birim yöneticisinin onayıyla kesinleşir.
                 ${profil.eksik.length ? `Veri eksik: ${esc(profil.eksik.join(", "))}.` : ""} ${profil.celiski.length ? `Görüşler farklı: ${esc(profil.celiski.join(", "))}.` : ""}</p>
             <table class="admin-tanim-tablo"><thead><tr><th>Kriter</th><th>Öneri</th><th>Durum</th>${tek ? "" : "<th>Destek</th>"}</tr></thead><tbody>
                 ${kriterler.map((s) => `<tr><td>${esc(s.kriter === "Yetkinlik" ? s.grup : s.kriter)}</td><td>${esc(s.oneri)}</td><td>${esc(tek && s.durum === "Zorunlu (öneri)" ? "Belirtildi" : s.durum)}</td>${tek ? "" : `<td class="admin-sayi">${s.destek}/${profil.n}</td>`}</tr>`).join("")}
             </tbody></table>
+            <p><strong>Kullanılan sistem ve araçlar:</strong> ${esc([...sistemler, ...araclar].join(", ") || "-")}</p>
             <p class="admin-not"><strong>Görüşmedeki ifadeler.</strong>
                 Eğitim: ${esc(metinler("egitim").join(" · ") || "-")} —
                 Belgeler: ${esc(sertifikalar.join(", ") || "-")} —
                 Deneyim: ${esc(metinler("yeni_deneyim").join(" · ") || "-")} —
                 Beceriler: ${esc(metinler("diger_bilgi_beceri").join(" · ") || "-")} —
                 İş başı: ${esc(metinler("yetkinlik_suresi").join(" · ") || "-")}</p>
-            <h3>5. Kullanılan sistem ve araçlar</h3>
-            <p>${esc([...sistemler, ...araclar].join(", ") || "-")}</p>
-            <h3>6. İletişim</h3>
-            <p><strong>Kurum içi:</strong></p>${liste_(kontaklar("ic_kontaklar").slice(0, 10))}
-            <p><strong>Kurum dışı:</strong></p>${liste_(kontaklar("dis_kontaklar").slice(0, 10))}
-            <h3>7. Çalışma koşulları</h3>
+            <h3>8. Çalışma koşulları</h3>
             <p><strong>Çalışma yeri:</strong> masa başı %${ort("yuzde_masa") ?? "-"}, bölümler arası %${ort("yuzde_bolumler") ?? "-"}, ofis dışı %${ort("yuzde_mobil") ?? "-"}</p>
             <p><strong>Çaba:</strong> zihinsel %${ort("caba_zihinsel_yuzde") ?? "-"}, fiziksel %${ort("caba_fiziksel_yuzde") ?? "-"}</p>
             <p><strong>Riskler:</strong> ${esc(riskler.map(([a, s]) => `${a} (${s})`).join(", ") || "-")}</p>
@@ -1852,6 +1921,16 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 || esc("-")}${kosul("Uzun süre ayakta çalışma").length ? `; uzun süre ayakta çalışma${destek(kosul("Uzun süre ayakta çalışma")[0])}` : ""}</p>
             <p><strong>Çalışma düzeni:</strong> ${[...kosul("Haftalık çalışma").map((s) => `haftada ${esc(s.oneri)}`), ...kosul("Fazla mesai").map((s) => `fazla mesai olabilir${destek(s)}`),
                 ...kosul("Nöbet").map((s) => `nöbet olabilir${destek(s)}`)].join("; ") || "-"}</p>
+            <h3>9. Mevzuat ve denetim temas noktaları</h3>
+            ${mevzuat.length ? liste_(mevzuat) : `<p class="admin-not">Belirtilmedi. Rolün sahibi olduğu bir uyum sorumluluğu (SUBİS, HACCP, İSG vb.) yoksa "yok" yazılır.</p>`}
+            <h3>Kontrol listesi</h3>
+            <table class="admin-tanim-tablo"><thead><tr><th></th><th>İş tanımı kontrolü (El Kitabı 5.1)</th><th>Not</th></tr></thead><tbody>
+                ${kontroller.map(([ad, tamam, not]) => `<tr><td>${isaret(tamam)}</td><td>${esc(ad)}</td><td class="admin-not">${esc(not || "")}</td></tr>`).join("")}
+            </tbody></table>
+            <table class="admin-tanim-kunye"><tbody>
+                <tr><th>Hazırlayan (analist)</th><td>&nbsp;</td><th>Tarih / imza</th><td>&nbsp;</td></tr>
+                <tr><th>Birinci yönetici</th><td>&nbsp;</td><th>Tarih / imza</th><td>&nbsp;</td></tr>
+            </tbody></table>
         </article>`;
     }
 
@@ -2972,7 +3051,13 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         kisiler.forEach((p) => { p.tekAd = p.parca.slice(0, -1).filter((a) => a.length >= 4 && adSayisi.get(a) === 1 && !ISIM_DISI.has(a)); });
         // Gizleme deseni: tüm ad ve soyad parçaları (3+ harf), uzundan kısaya
         const parcalar = [...new Set(kisiler.flatMap((p) => p.parca).filter((a) => a.length >= 3 && !ISIM_DISI.has(a)))].sort((a, b) => b.length - a.length);
-        const desen = parcalar.length ? new RegExp(`(?<![\\p{L}])(?:${parcalar.map(trDesen).join("|")})[\\p{L}'’]*`, "giu") : null;
+        // Kısa parçalar (3-4 harf: "Ali") yalnız tam kelime ya da kesmeli ekle eşleşir ("alınması" kişi adı değildir);
+        // uzun parçalar kesmesiz ekleri de yakalar ("Serdara")
+        const uzun = parcalar.filter((a) => a.length >= 5), kisa = parcalar.filter((a) => a.length < 5);
+        const desen = parcalar.length ? new RegExp([
+            uzun.length ? `(?<![\\p{L}])(?:${uzun.map(trDesen).join("|")})[\\p{L}'’]*` : "",
+            kisa.length ? `(?<![\\p{L}])(?:${kisa.map(trDesen).join("|")})(?:['’][\\p{L}]*)?(?![\\p{L}])` : ""
+        ].filter(Boolean).join("|"), "giu") : null;
         isimOnbellek = { anahtar, deger: { kisiler, desen } };
         return isimOnbellek.deger;
     }
