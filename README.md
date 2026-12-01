@@ -113,10 +113,11 @@ sıkıntısı, eleman yeterliliği, devamsızlık, istenen ek kişi ve organizas
 talebi; başka kadroya devredilmesi istenen işler (5.1, 5.4); yapılamayan işler, yeni
 hizmet önerileri ve koordinasyon sorunları (5.2, 5.3, 5.5); öneri ve engellerin
 (5.10–5.12) 13 temaya dağılımı; organizasyon önerileri (5.13).
-**Yönetim Raporu** sekmesi tüm analizleri kişi adı içermeyen tek bir belgede özetler
+**Yönetim Raporu** sekmesi tüm analizleri çalışan adı içermeyen tek bir belgede özetler
 (16 bölüm, içindekiler ve çubuk grafiklerle): yönetici özeti, öncelik ve önerilen
 sorumluyla aksiyon listesi, öncelikli bölümler (bileşik gösterge; yalnızca en az 3
-görüşmeli bölümler), organizasyon yapısı ve kadro, iş yükü ve görev profili, süreç ve
+görüşmeli bölümler), organizasyon yapısı ve kadro, bölüm × vardiya dağılımı ve vardiya karşılaştırması
+(vardiyalar görüşmede söylendiği gibi, çoğunlukla amir adıyla), iş yükü ve görev profili, süreç ve
 belge akışları, yedeklilik / hata / yetki riskleri, kademe bazında işe alım kriterleri,
 eğitim, performans, çalışma koşulları, çalışma iklimi (yalnızca toplu sayılar),
 memnuniyet, öneri temaları, bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
@@ -130,7 +131,7 @@ kapanış. Her slaytta Kılıç Holding ve Agromey logoları ile "Hazırlayan" b
 alır. **Sunum ayarları** kutusundan hazırlayan adı değiştirilebilir ve logolar (PNG /
 JPG) yüklenebilir; Kılıç logosu `assets/logo-kilic.jpg` dosyasından varsayılan gelir,
 yüklenmeyen logo yerine kurum adı yazılır. Grafikler PowerPoint şekilleridir, metinler
-düzenlenebilir; dosya tarayıcıda, dış kütüphane indirilmeden oluşturulur ve kişi adı
+düzenlenebilir; dosya tarayıcıda, dış kütüphane indirilmeden oluşturulur ve çalışan adı
 içermez.
 **Çalışma Koşulları** sekmesi olumsuz çalışma koşullarını gösterir: bölüm risk kartı
 (en yüksek iş kazası riski, başlıca ortam koşulları, fiziksel efor, fazla mesai ve nöbet,
