@@ -1058,6 +1058,38 @@
         return adaylar.length === 1 ? adaylar[0] : null;
     }
 
+    // Raporlama düzeltmeleri: formu değiştirmeden şemadaki bağlılığı düzeltir; Ad Eşleme sözlüğüyle saklanır / yedeklenir
+    function raporDuzeltmeleri() {
+        const r = sozluk._raporlama || {};
+        return { ust: r.ust && typeof r.ust === "object" ? r.ust : {}, esle: r.esle && typeof r.esle === "object" ? r.esle : {}, adlar: r.adlar && typeof r.adlar === "object" ? r.adlar : {} };
+    }
+    function raporDuzeltmeYaz(d) {
+        sozluk._raporlama = d;
+        if (!Object.keys(d.ust).length && !Object.keys(d.esle).length) delete sozluk._raporlama;
+        sozlukYaz();
+    }
+    function raporDuzeltmeHtml(kayitliAdlar, kayitsizAdlar) {
+        const d = raporDuzeltmeleri();
+        const ad = (anahtar) => d.adlar[anahtar] || anahtar;
+        const satirlar = [
+            ...Object.entries(d.ust).map(([a, u]) => [ad(a), u.length ? `Amir: ${u.join(", ")}${u.length > 1 ? " (ortak / dönüşümlü)" : ""}` : "En üstte (amiri gösterilmez)", `ust|${a}`]),
+            ...Object.entries(d.esle).map(([a, h]) => [ad(a), `"${ad(a)}" adı ${h} ile aynı kişi`, `esle|${a}`])
+        ];
+        const adlar = [...new Set([...kayitliAdlar, ...kayitsizAdlar])].sort(karsilastir);
+        return `<details class="admin-sunum-ayar"${durum.raporDuzAcik ? " open" : ""} data-rd-panel><summary>Raporlama düzeltmeleri (${satirlar.length})</summary>
+            <p class="admin-not">Formdaki cevabı değiştirmeden şemadaki bağlılığı düzeltir. Birden çok amir virgülle yazılır (ilki asıl amir, diğerleri ortak / dönüşümlü).
+                Görüşülmemiş amirlere de (kesik çizgili kutular) amir atanabilir. Düzeltmeler Ad Eşleme sözlüğüyle saklanır ve "Sözlüğü indir" ile yedeklenir.</p>
+            ${satirlar.length ? `<table class="admin-tanim-tablo"><thead><tr><th>Kişi / amir</th><th>Düzeltme</th><th></th></tr></thead><tbody>
+                ${satirlar.map(([k, t, id]) => `<tr><td>${esc(k)}</td><td>${esc(t)}</td><td><button type="button" class="button ghost small" data-rd-sil="${esc(id)}">Kaldır</button></td></tr>`).join("")}</tbody></table>` : ""}
+            <datalist id="rdAdlar">${adlar.map((a) => `<option value="${esc(a)}">`).join("")}</datalist>
+            <div class="admin-tanim-arac">
+                <input class="input" list="rdAdlar" data-rd-kisi placeholder="Kişi ya da amir adı" aria-label="Düzeltilecek kişi ya da amir">
+                <select class="input" data-rd-tur aria-label="Düzeltme türü"><option value="ust">amiri / amirleri</option><option value="tepe">en üstte gösterilsin</option><option value="esle">şu kayıtlı kişiyle aynı</option></select>
+                <input class="input" list="rdAdlar" data-rd-hedef placeholder="Amir adı (birden çoksa virgülle)" aria-label="Amir ya da eşlenecek kişi">
+                <button type="button" class="button secondary small" data-rd-ekle>Ekle</button>
+            </div></details>`;
+    }
+
     // Raporlama ağacı: "şema" (organizasyon şeması gibi; amir üstte, bağlıları altında yan yana) ya da "liste" (girintili)
     const SEMA_YAPRAK_ESIGI = 4; // bu sayıdan çok "ekibi olmayan" bağlı varsa tek sütunda toplanır
     function raporAgaciCiz(liste) {
@@ -1067,12 +1099,37 @@
         const kokler = [];
         const yazimFarki = new Map();
         const cokluAmir = new Map();
+        // Raporlama düzeltmeleri (sözlükte saklanır): ust = kişinin / amirin amir(ler)i ([] = tepe), esle = amir adı → kayıtlı kişi
+        const duz = raporDuzeltmeleri();
+        const duzeltilen = new Map();
+        const ekCocuklar = new Map();
+        const esleAd = (ad) => duz.esle[adAnahtari(ad)] || ad;
+        const ekle = (harita, ust, alt) => { if (!harita.has(ust)) harita.set(ust, []); if (!harita.get(ust).includes(alt)) harita.get(ust).push(alt); };
+        // Bir amir adını düğüm anahtarına çevirir: kayıtlı kişi ya da (yazım farkları birleşmiş) kaydı olmayan amir
+        const kayitsizAnahtar = (ad, bilgi = {}) => {
+            let ust = adAnahtari(ad);
+            if (!ust) return null;
+            if (!kisiler.has(ust) && !kayitsizAmirler.has(ust)) {
+                const ayni = [...kayitsizAmirler.keys()].find((x) => Math.min(x.length, ust.length) >= 5 && harfFarki(x, ust) <= 1);
+                if (ayni) ust = ayni;
+                else kayitsizAmirler.set(ust, { ad: String(ad).trim(), unvan: bilgi.unvan || "", departman: bilgi.departman || "" });
+            }
+            return ust;
+        };
+        // Ebeveynleri bağlar: ilki asıl amir (alt ağaç onun altında), diğerleri ortak / dönüşümlü amir
+        const bagla = (ben, ustler) => {
+            const temiz = [...new Set(ustler.filter((u) => u && u !== ben))];
+            if (!temiz.length) { kokler.push(ben); return; }
+            ekle(cocuklar, temiz[0], ben);
+            temiz.slice(1).forEach((u) => ekle(ekCocuklar, u, ben));
+        };
         liste.forEach((k) => {
             const c = k.cevaplar;
             const ben = adAnahtari(k.ad);
             const ham = String(c.ust_amir_ismi ?? "").trim();
+            const bilgi = { unvan: String(c.ust_amir_pozisyonu || "").trim(), departman: String(c.ust_amir_departman || "").trim() };
             // "Ad Soyad, Ad Soyad" / "A ve B" yazılmışsa her parça ayrı denenir; ilk kayıtlı kişi amir sayılır
-            const parcalar = ham.split(/\s*(?:[,;\/&]|\sve\s)\s*/).map((x) => x.trim()).filter(Boolean);
+            const parcalar = ham.split(/\s*(?:[,;\/&]|\sve\s)\s*/).map((x) => x.trim()).filter(Boolean).map(esleAd);
             const eslesme = (ad) => {
                 const a = adAnahtari(ad);
                 if (kisiler.has(a)) return a;
@@ -1084,26 +1141,30 @@
                 const aday = [...kisiler.keys()].filter((x) => x !== ben && kelimeler.every((w) => x.split(" ").includes(w)));
                 return aday.length === 1 ? aday[0] : null;
             };
+            // Düzeltme varsa formdaki amir yerine o kullanılır (birden çok amir olabilir; [] = tepe)
+            if (duz.ust[ben]) {
+                duzeltilen.set(ben, duz.ust[ben]);
+                bagla(ben, duz.ust[ben].map(esleAd).map((ad) => eslesme(ad) || kayitsizAnahtar(ad)));
+                return;
+            }
             let ust = adAnahtari(parcalar[0] || "");
             const bulunan = parcalar.map(eslesme).find((x) => x && x !== ben);
             if (bulunan) {
                 if (parcalar.length > 1) cokluAmir.set(ben, ham);
                 else if (bulunan !== ust) yazimFarki.set(ben, ham);
                 ust = bulunan;
-            }
-            if (!ust || ust === ben) { kokler.push(ben); return; }
-            // Kaydı olmayan amirin farklı yazımları tek kutuda birleşir ("Saadetin" / "Saadettin")
-            if (!kisiler.has(ust) && !kayitsizAmirler.has(ust)) {
-                const ayni = [...kayitsizAmirler.keys()].find((x) => Math.min(x.length, ust.length) >= 5 && harfFarki(x, ust) <= 1);
-                if (ayni) ust = ayni;
-            }
-            if (!cocuklar.has(ust)) cocuklar.set(ust, []);
-            cocuklar.get(ust).push(ben);
-            if (!kisiler.has(ust) && !kayitsizAmirler.has(ust)) {
-                kayitsizAmirler.set(ust, { ad: parcalar[0] || ham, unvan: String(c.ust_amir_pozisyonu || "").trim(), departman: String(c.ust_amir_departman || "").trim() });
-            }
+            } else if (ust) ust = kayitsizAnahtar(parcalar[0], bilgi);
+            bagla(ben, [ust]);
         });
-        kayitsizAmirler.forEach((_, anahtar) => kokler.push(anahtar));
+        // Kaydı olmayan amirlerin kendi amirleri (ör. "Münevver Çetinkaya → Eren Demir")
+        const eslesKayitli = (ad) => { const a = adAnahtari(esleAd(ad)); return kisiler.has(a) ? a : (benzerKisi(a, kisiler) || null); };
+        [...kayitsizAmirler.keys()].forEach((anahtar) => {
+            if (!duz.ust[anahtar]) { kokler.push(anahtar); return; }
+            duzeltilen.set(anahtar, duz.ust[anahtar]);
+            bagla(anahtar, duz.ust[anahtar].map((ad) => eslesKayitli(ad) || kayitsizAnahtar(esleAd(ad))));
+        });
+        // Düzeltmeyle yeni eklenen ve kimseye bağlanmayan kayıtsız amirler de tepeye
+        [...kayitsizAmirler.keys()].forEach((a) => { if (!kokler.includes(a) && ![...cocuklar.values(), ...ekCocuklar.values()].some((x) => x.includes(a))) kokler.push(a); });
         const altlari = (anahtar) => (cocuklar.get(anahtar) || []).slice().sort((a, b) => karsilastir(kisiler.get(a)?.ad, kisiler.get(b)?.ad));
         // Alt ağaçtaki toplam kişi (döngüye karşı korumalı)
         const toplamAlt = (anahtar, gorulen = new Set()) => {
@@ -1117,21 +1178,22 @@
             const ayrica = (k.cevaplar.diger_iletisim || []).map((s) => String(s.kisi || "").trim()).filter((x) => x && !anlamsizMi(x));
             return [ayrica.length ? `ayrıca raporladığı: ${ayrica.join(", ")}` : "",
                 yazimFarki.has(anahtar) ? `amir adını "${yazimFarki.get(anahtar)}" yazmış, kayıtlı kişiyle eşleştirildi` : "",
-                cokluAmir.has(anahtar) ? `amir olarak birden çok ad yazmış ("${cokluAmir.get(anahtar)}"); ilk kayıtlı kişiye bağlandı` : ""].filter(Boolean);
+                cokluAmir.has(anahtar) ? `amir olarak birden çok ad yazmış ("${cokluAmir.get(anahtar)}"); ilk kayıtlı kişiye bağlandı` : "",
+                duzeltilen.has(anahtar) ? `raporlama düzeltmesi: ${duzeltilen.get(anahtar).length ? `amir ${duzeltilen.get(anahtar).join(", ")}` : "en üstte gösterilir"}` : ""].filter(Boolean);
         };
-        const kartHtml = (anahtar, { kisa = false, sayi = 0, sema = false } = {}) => {
+        const kartHtml = (anahtar, { kisa = false, sayi = 0, sema = false, ortak = false } = {}) => {
             const k = kisiler.get(anahtar);
-            const rozet = sayi ? `<span class="admin-sema-rozet">${sayi} bağlı</span>` : "";
+            const rozet = `${sayi ? `<span class="admin-sema-rozet">${sayi} bağlı</span>` : ""}${ortak ? '<span class="admin-sema-ortak">ortak / dönüşümlü amir</span>' : ""}`;
             if (k) {
                 const alt = kisa ? alanDegeri(k, "unvan_pozisyon") : [alanDegeri(k, "unvan_pozisyon"), alanDegeri(k, "departman")].filter(Boolean).join(" · ");
                 const n = notlar(k, anahtar);
                 const ipucu = [[k.ad, alanDegeri(k, "unvan_pozisyon"), alanDegeri(k, "bolum"), alanDegeri(k, "departman")].filter(Boolean).join(" · "), ...n].join("\n");
-                return `<button type="button" class="admin-dugum" data-kisi-ac="${esc(k.id)}" title="${esc(ipucu)}">
+                return `<button type="button" class="admin-dugum${ortak ? " ortak" : ""}" data-kisi-ac="${esc(k.id)}" title="${esc(ipucu)}">
                     <strong>${esc(k.ad)}${sema && n.length ? ' <span class="admin-sema-not" aria-hidden="true">ⓘ</span>' : ""}</strong><span>${esc(alt || "-")}</span>
                     ${sema || kisa ? "" : n.map((x) => `<span class="admin-ayrica">${esc(x)}</span>`).join("")}${rozet}</button>`;
             }
             const a = kayitsizAmirler.get(anahtar);
-            return `<div class="admin-dugum kayitsiz" title="Görüşme kaydı yok; bağlı kişilerin cevabından"><strong>${esc(a.ad)}</strong>
+            return `<div class="admin-dugum kayitsiz${ortak ? " ortak" : ""}" title="Görüşme kaydı yok; bağlı kişilerin cevabından${duzeltilen.has(anahtar) ? ` · raporlama düzeltmesi: amir ${esc(duzeltilen.get(anahtar).join(", "))}` : ""}"><strong>${esc(a.ad)}</strong>
                 <span>${esc([a.unvan, a.departman].filter(Boolean).join(" · ") || "kayıt yok")}</span><span>görüşülmedi</span>${rozet}</div>`;
         };
 
@@ -1148,11 +1210,12 @@
                 yapraklar.forEach((a) => semaZiyaret.add(a));
                 ogeler.push(`<li><div class="admin-sema-grup">${yapraklar.map((a) => kartHtml(a, { kisa: true, sema: true })).join("")}</div></li>`);
             } else ogeler.push(...yapraklar.map(semaDugum));
-            const icerik = ogeler.filter(Boolean);
-            return `<li>${kartHtml(anahtar, { sayi: altlar.length, sema: true })}${icerik.length ? `<ul>${icerik.join("")}</ul>` : ""}</li>`;
+            const ekler = (ekCocuklar.get(anahtar) || []).map((a) => `<li>${kartHtml(a, { kisa: true, sema: true, ortak: true })}</li>`);
+            const icerik = [...ogeler.filter(Boolean), ...ekler];
+            return `<li>${kartHtml(anahtar, { sayi: altlar.length + ekler.length, sema: true })}${icerik.length ? `<ul>${icerik.join("")}</ul>` : ""}</li>`;
         };
-        const agaclar = siraliKokler.filter((a) => altlari(a).length);
-        const tekler = siraliKokler.filter((a) => !altlari(a).length && kisiler.has(a));
+        const agaclar = siraliKokler.filter((a) => altlari(a).length || (ekCocuklar.get(a) || []).length);
+        const tekler = siraliKokler.filter((a) => !altlari(a).length && !(ekCocuklar.get(a) || []).length && kisiler.has(a));
         const semaGovde = agaclar.map((a) => `<div class="admin-sema-agac"><ul>${semaDugum(a)}</ul></div>`).join("");
         const donguSema = [...kisiler.keys()].filter((a) => !semaZiyaret.has(a) && !tekler.includes(a));
         const sema = `${semaGovde}
@@ -1166,8 +1229,10 @@
             if (ziyaret.has(anahtar)) return "";
             ziyaret.add(anahtar);
             const altlar = altlari(anahtar);
-            const alt = altlar.map(dugum).filter(Boolean).join("");
-            return `<li>${kartHtml(anahtar)}${altlar.length ? `<span class="admin-alt-sayi">${altlar.length} kişi bağlı</span>` : ""}${alt ? `<ul>${alt}</ul>` : ""}</li>`;
+            const ekler = (ekCocuklar.get(anahtar) || []).map((a) => `<li>${kartHtml(a, { kisa: true, ortak: true })}</li>`);
+            const alt = [...altlar.map(dugum).filter(Boolean), ...ekler].join("");
+            const toplam = altlar.length + ekler.length;
+            return `<li>${kartHtml(anahtar)}${toplam ? `<span class="admin-alt-sayi">${toplam} kişi bağlı</span>` : ""}${alt ? `<ul>${alt}</ul>` : ""}</li>`;
         };
         let listeGovde = siraliKokler.map(dugum).join("");
         const dongu = [...kisiler.keys()].filter((a) => !ziyaret.has(a));
@@ -1183,6 +1248,7 @@
                 <span class="admin-not">${liste.length} kişi · ${agaclar.length} raporlama hattı · ${kayitsizAmirler.size} kaydı olmayan amir (kesik çizgili)${yazimFarki.size ? ` · ${yazimFarki.size} amir adı farklı yazılmış, eşleştirildi` : ""}${cokluAmir.size ? ` · ${cokluAmir.size} kişi birden çok amir yazmış (ilk kayıtlı kişiye bağlandı)` : ""}${dongu.length ? ` · ${dongu.length} kişi döngüde` : ""}
                     · amir adı "1. Genel bilgiler"deki üst amir cevabından alınır; ⓘ işaretli kartlarda ek not var (üzerine gelin); kişiye tıklayınca formu açılır</span>
             </div>
+            ${raporDuzeltmeHtml([...kisiler.values()].map((k) => k.ad), [...kayitsizAmirler.values()].map((a) => a.ad))}
             ${!liste.length ? `<p class="admin-bos-satir">Kişi yok.</p>` : gorunum === "sema" ? `<div class="admin-sema">${sema}</div>` : `<ul class="admin-agac">${listeGovde}</ul>`}`;
         // Geniş ağaçlar açılışta en üstteki amirin hizasından başlar
         $("raporIcerik").querySelectorAll(".admin-sema-agac").forEach((a) => {
@@ -5898,6 +5964,30 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             if (v) csvIndir(v.ad, v.basliklar, v.satirlar);
             return;
         }
+        if (e.target.closest("[data-rd-ekle]")) {
+            const panel = e.target.closest("[data-rd-panel]");
+            const kisi = panel.querySelector("[data-rd-kisi]").value.trim(), tur = panel.querySelector("[data-rd-tur]").value, hedef = panel.querySelector("[data-rd-hedef]").value.trim();
+            if (!kisi || (tur !== "tepe" && !hedef)) { alert("Kişi ve amir adını yazın."); return; }
+            const d = raporDuzeltmeleri(), a = adAnahtari(kisi);
+            d.adlar[a] = kisi;
+            if (tur === "esle") { d.esle[a] = hedef; delete d.ust[a]; }
+            else { d.ust[a] = tur === "tepe" ? [] : hedef.split(/\s*,\s*/).filter(Boolean); delete d.esle[a]; }
+            durum.raporDuzAcik = true;
+            raporDuzeltmeYaz(d);
+            ciz();
+            return;
+        }
+        const rdSil = e.target.closest("[data-rd-sil]");
+        if (rdSil) {
+            const [tur, a] = rdSil.dataset.rdSil.split("|");
+            const d = raporDuzeltmeleri();
+            delete d[tur][a];
+            if (!d.ust[a] && !d.esle[a]) delete d.adlar[a];
+            durum.raporDuzAcik = true;
+            raporDuzeltmeYaz(d);
+            ciz();
+            return;
+        }
         const agacGorunum = e.target.closest("[data-agac-gorunum]");
         if (agacGorunum) { durum.agacGorunum = agacGorunum.dataset.agacGorunum; ciz(); return; }
         if (e.target.closest("[data-tanim-word]")) { tanimWordIndir(); return; }
@@ -5996,6 +6086,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             });
             if (veri._yoksay && typeof veri._yoksay === "object") yeni._yoksay = veri._yoksay;
             if (veri._yapi && typeof veri._yapi === "object") yeni._yapi = veri._yapi;
+            if (veri._raporlama && typeof veri._raporlama === "object") yeni._raporlama = veri._raporlama;
             const sayi = SOZLUK_ALANLARI.reduce((t, a) => t + Object.keys(yeni[a.id] || {}).length, 0);
             if (Object.keys(sozluk).length && !confirm(`Mevcut sözlük, dosyadaki ${sayi} eşlemeyle değiştirilsin mi?`)) return;
             sozluk = yeni;

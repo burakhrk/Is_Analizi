@@ -1092,3 +1092,12 @@ button.admin-dugum:focus-visible {
 .pdf-sahne .pv-table { width: 100%; margin-bottom: 8px; border-collapse: collapse; font-size: 10pt; }
 .pdf-sahne .pv-table th, .pdf-sahne .pv-table td { padding: 4px 6px; border: 1px solid #666; text-align: left; vertical-align: top; }
 .pdf-sahne .pv-table thead th { background: #eee; }
+
+/* Raporlama ağacı: ortak / dönüşümlü amire bağlı kart */
+.admin-dugum.ortak { border-style: dashed; border-color: var(--primary); }
+.admin-sema-ortak {
+    justify-self: center;
+    margin-top: 2px;
+    color: var(--primary-dark) !important;
+    font-size: 11px !important;
+}

@@ -50,7 +50,10 @@ görevler birleşik, aylık iş yükü), Karşılaştırma (departman / bölüm 
 görüşmeci / vardiya bazında), Raporlama Ağacı (üst amir cevaplarından; organizasyon şeması
 görünümü: amir üstte, bağlıları altında yan yana, ekibi olmayan çok sayıda bağlı tek
 sütunda; kısaltılmış, yazım hatalı ya da birden çok ad yazılmış amirler kayıtlı kişiyle
-eşleştirilir; "Liste" ile girintili görünüme geçilir), Süreç
+eşleştirilir; "Liste" ile girintili görünüme geçilir; **Raporlama düzeltmeleri** ile formu
+değiştirmeden kişinin ya da görüşülmemiş bir amirin amiri değiştirilir, birden çok
+(ortak / dönüşümlü) amir tanımlanır, kişi en üste alınır ya da bir amir adı kayıtlı kişiyle
+eşlenir; düzeltmeler Ad Eşleme sözlüğüyle saklanır ve yedeklenir), Süreç
 (birimler arası belge akışı, iş tekrarı, onay zinciri), Risk (yedeklilik, hata
 ve kontrol boşluğu, yetki uyumu), Verimlilik (otomasyon potansiyeli, görev
 profili, sistem matrisi), Görev Tanımı (kişi ya da ünvan bazında taslak; Word
