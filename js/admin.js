@@ -2900,10 +2900,36 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         return ONERI_TEMALARI.filter(([, kok]) => iceriyor(n, kok).length).map(([ad]) => ad);
     };
 
-    function bolumGruplari(liste) {
+    // Kişinin ana bölümü (Üretim, Kalite…) ve alt bölümü (Fileto, Donuk…): Organizasyon sekmesindeki yapıya göre;
+    // formda bölüm / departman ters ya da eksik yazılmışsa da doğru yere düşer
+    function kisiBirimleri(liste) {
+        const { birimler, bilgi } = etkinYapi();
         const m = new Map();
-        liste.forEach((k) => { const b = alanDegeri(k, "bolum") || "(bölüm yok)"; if (!m.has(b)) m.set(b, []); m.get(b).push(k); });
-        return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+        liste.forEach((k) => {
+            const r = birimKontrolu(k, bilgi, birimler);
+            let ana = r.yeniD || r.d || r.b || "(bölüm yok)";
+            let alt = r.yeniB && birimKey(r.yeniB) !== birimKey(ana) ? r.yeniB : "";
+            // İki alana da ana bölüm yazılmışsa ("Kalite" / "Üretim") bölüm alanındaki esas alınır
+            if (alt && bilgi(alt).tur === "departman") { ana = alt; alt = ""; }
+            m.set(k.id, { ana, alt });
+        });
+        return m;
+    }
+    const grupla = (liste, anahtar) => {
+        const m = new Map();
+        liste.forEach((k) => { const a = anahtar(k); if (!m.has(a)) m.set(a, []); m.get(a).push(k); });
+        return [...m.entries()].sort((a, b) => b[1].length - a[1].length || karsilastir(a[0], b[0]));
+    };
+    // En alt birim: alt bölüm, yoksa ana bölüm (ör. "Fileto", "Kalite")
+    // Alt bölümü olan bir ana bölümde alt bölümü yazılmamış kişiler "Üretim (genel)" olarak ayrılır
+    function bolumGruplari(liste) {
+        const b = kisiBirimleri(liste);
+        const altiOlan = new Set(liste.filter((k) => b.get(k.id).alt).map((k) => b.get(k.id).ana));
+        return grupla(liste, (k) => { const x = b.get(k.id); return x.alt || (altiOlan.has(x.ana) ? `${x.ana} (genel)` : x.ana); });
+    }
+    function anaBolumGruplari(liste) {
+        const b = kisiBirimleri(liste);
+        return grupla(liste, (k) => b.get(k.id).ana);
     }
     const sayiHucresi = (n, bos = "-") => ({ t: String(n), h: n ? String(n) : bos, s: "admin-sayi" });
 
@@ -3497,6 +3523,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const n = liste.length;
         const say = (fn) => liste.filter(fn).length;
         const bolumler = bolumGruplari(liste);
+        const anaBolumler = anaBolumGruplari(liste);
+        const birim = kisiBirimleri(liste);
+        const altSayisi = new Set(liste.map((k) => birim.get(k.id).alt).filter(Boolean)).size;
+        const kapsam = `${anaBolumler.length} bölüm${altSayisi ? `, ${altSayisi} alt bölüm` : ""}`;
         const tarihler = liste.map((k) => k.form_tarihi).filter(Boolean).sort();
         // Kadro ve memnuniyet
         const memnuniyet = ort(liste.map((k) => parseFloat(k.cevaplar.memnuniyet)));
@@ -3552,7 +3582,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const gorusmeciYok = say((k) => bosMu(k.cevaplar.gorusmeci));
         const gorevsiz = say((k) => !(k.cevaplar.gorevler || []).length);
         return {
-            n, bolumler, tarihler, memnuniyet, sikinti, yetersiz, devamsiz, orgIsteyen, devret, yukler, asiri, dusuk, otomasyonSaat, yedekRisk,
+            n, bolumler, anaBolumler, birim, altSayisi, kapsam, tarihler, memnuniyet, sikinti, yetersiz, devamsiz, orgIsteyen, devret, yukler, asiri, dusuk, otomasyonSaat, yedekRisk,
             egitimListe, olculmuyor, gostergeYazan, kosul, kazaYuksek, meslekYuksek, faktor, iyilestirme, iklim, iklimYuksek, iklimKat, oneriListe,
             taslak, gorusmeciYok, gorevsiz, dusukMemnun: say((k) => ["1", "2"].includes(String(k.cevaplar.memnuniyet)))
         };
@@ -3693,7 +3723,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const siralanan = e.oncelik.filter((o) => o.n >= 3);
         const kucukBolum = e.oncelik.filter((o) => o.n < 3).map((o) => o.b);
         const oz = [
-            `${v.n} çalışanla görüşüldü (${v.bolumler.length} bölüm); ortalama iş memnuniyeti ${virgul(v.memnuniyet)} / 5, ${v.dusukMemnun} kişi memnuniyetini 1-2 olarak değerlendiriyor.`,
+            `${v.n} çalışanla görüşüldü (${v.kapsam}); ortalama iş memnuniyeti ${virgul(v.memnuniyet)} / 5, ${v.dusukMemnun} kişi memnuniyetini 1-2 olarak değerlendiriyor.`,
             `${v.sikinti} kişi (${yuzde(v.sikinti, v.n)}) personel sıkıntısı, ${v.yetersiz} kişi eleman yetersizliği, ${v.devamsiz} kişi devamsızlık / izin kaynaklı aksama belirtiyor.`,
             siralanan.length ? `En çok müdahale gerektiren bölümler: ${siralanan.slice(0, 3).map((o) => `${o.b} (${Math.round(o.skor)})`).join(", ")} (bileşik gösterge, 0–100; en az 3 görüşmeli bölümler).` : "",
             enCokKategori.length ? `Çalışma zamanının en büyük kısmı ${enCokKategori.map((x) => `${x.ad.toLocaleLowerCase("tr-TR")} (${yuzdeMetin(x.oran)})`).join(" ve ")} işlerine gidiyor.` : "",
@@ -3717,7 +3747,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         aksiyon.sort((a, b) => sira[a[0]] - sira[b[0]]);
 
         // Bölüm tablosu
-        const bolumSatir = v.bolumler.map(([b, ks]) => {
+        const bolumSatiri = (b, ks) => {
             const x = ks.map(kisiKosullari);
             const y = ks.map(isYuku).filter((z) => z.hesaplanan);
             const fk = new Map();
@@ -3728,6 +3758,12 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 riskSinifi(Math.max(-1, ...x.map((z) => z.kaza ?? -1)) < 0 ? null : Math.max(...x.map((z) => z.kaza ?? 0))),
                 [...fk.entries()].sort((a, c) => c[1] - a[1]).slice(0, 2).map(([f]) => f).join(", ") || "-",
                 virgul(ort(x.map((z) => z.mesai)))];
+        };
+        const bolumSatir = v.anaBolumler.flatMap(([ana, ks]) => {
+            const altlar = grupla(ks, (k) => v.birim.get(k.id).alt);
+            const satirlar = [bolumSatiri(ana, ks)];
+            if (altlar.some(([a]) => a)) altlar.forEach(([a, aks]) => satirlar.push(bolumSatiri(`   ↳ ${a || `${ana} (genel)`}`, aks)));
+            return satirlar;
         });
         // Kademe bazında işe alım
         const kademeler = new Map();
@@ -3875,7 +3911,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         ];
         return `<article class="admin-tanim admin-rapor" id="raporBelge">
             <h1>İş Analizi Yönetim Raporu</h1>
-            <p><strong>Tarih:</strong> ${esc(tarihFormatlaTR(bugun()))} · <strong>Görüşme dönemi:</strong> ${esc(tarih)} · <strong>Kapsam:</strong> ${v.n} çalışan, ${v.bolumler.length} bölüm
+            <p><strong>Tarih:</strong> ${esc(tarihFormatlaTR(bugun()))} · <strong>Görüşme dönemi:</strong> ${esc(tarih)} · <strong>Kapsam:</strong> ${v.n} çalışan, ${v.kapsam}
                 ${filtre.length ? ` · <strong>Filtre:</strong> ${esc(filtre.join(", "))}` : ""}</p>
             <p class="admin-not">Rapor çalışan adı içermez; bulgular çalışan beyanlarına dayanır ve birim yöneticileriyle doğrulanmalıdır.</p>
             <p><strong>İçindekiler</strong></p>
@@ -4018,7 +4054,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                     s.metin(x, yy, etiketW, satirH, { t: etiket, sz, hiza: "r", bosluk: 0 }, { dikey: "ctr" });
                     s.kutu(x + etiketW + 0.1, yy + satirH * 0.2, cubukW, satirH * 0.6, RENK.zemin, "roundRect");
                     if (deger > 0) s.kutu(x + etiketW + 0.1, yy + satirH * 0.2, Math.max(0.08, (cubukW * deger) / max), satirH * 0.6, RENK.ana, "roundRect");
-                    s.metin(x + etiketW + 0.15 + cubukW, yy, 1.2, satirH, { t: metin ?? (toplam ? `${deger} (${yuzde(deger, toplam)})` : String(deger)), sz, b: true, renk: RENK.laci, bosluk: 0 }, { dikey: "ctr" });
+                    s.metin(x + etiketW + 0.15 + cubukW, yy, 1.2, satirH, { t: metin ?? (toplam ? `${deger} / ${toplam}` : String(deger)), sz, b: true, renk: RENK.laci, bosluk: 0 }, { dikey: "ctr" });
                 });
                 return s;
             },
@@ -4052,6 +4088,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         return s;
     }
 
+    const yuzdesiz = (m) => String(m ?? "").replace(/\s*\(%\d+(?:[.,]\d+)?\)/g, "");
     function sunumSlaytlari(liste, ctx) {
         const { v, e, filtre, tarih, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur,
             vardiyaVar, sutunlar, caprazSatir, caprazToplam, vardiyaSatir } = raporOzeti(liste);
@@ -4062,17 +4099,17 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
 
         ekle("Bir bakışta", `${v.n} çalışanla yapılan iş analizi görüşmelerinin temel göstergeleri · ${tarih}`, (s) => {
             const kartlar = [
-                [String(v.n), "çalışanla görüşüldü", RENK.ana], [String(v.bolumler.length), "bölüm kapsandı", RENK.ana],
-                [`${virgul(v.memnuniyet)} / 5`, "ortalama iş memnuniyeti", RENK.ana], [yuzde(v.sikinti, v.n), "personel sıkıntısı belirtiyor", RENK.amber],
-                [yuzde(v.olculmuyor, v.n), "performansı ölçülmüyor", RENK.amber], [String(isgYuksek), "çalışan İSG riskini yüksek görüyor", RENK.kirmizi],
+                [String(v.n), "çalışanla görüşüldü", RENK.ana], [String(v.anaBolumler.length), v.altSayisi ? `bölüm (${v.altSayisi} alt bölüm)` : "bölüm", RENK.ana],
+                [`${virgul(v.memnuniyet)} / 5`, "ortalama iş memnuniyeti", RENK.ana], [`${v.sikinti} / ${v.n}`, "kişi personel sıkıntısı belirtiyor", RENK.amber],
+                [`${v.olculmuyor} / ${v.n}`, "kişinin performansı ölçülmüyor", RENK.amber], [String(isgYuksek), "çalışan İSG riskini yüksek görüyor", RENK.kirmizi],
                 [String(v.yedekRisk), "kritik pozisyonda vekil yok", RENK.amber], [`${dk(v.otomasyonSaat)} sa`, "aylık otomasyon adayı iş", RENK.ana]
             ];
             kartlar.forEach(([sayi, etiket, renk], i) => s.kart(0.6 + (i % 4) * 3.08, 2.0 + Math.floor(i / 4) * 2.3, 2.85, 2.0, sayi, etiket, renk));
         }, false);
         // Yönetici özeti: en fazla 6 madde / slayt
         for (let i = 0; i < oz.length; i += 6) {
-            ekle(i ? "Yönetici özeti (devam)" : "Yönetici özeti", `${v.n} çalışan · ${v.bolumler.length} bölüm · görüşme dönemi ${tarih}`,
-                (s) => s.metin(0.7, 1.9, 11.9, 4.9, oz.slice(i, i + 6).map((m) => ({ t: m, sz: 17, madde: true, bosluk: 900 }))), !i);
+            ekle(i ? "Yönetici özeti (devam)" : "Yönetici özeti", `${v.n} çalışan · ${v.kapsam} · görüşme dönemi ${tarih}`,
+                (s) => s.metin(0.7, 1.9, 11.9, 4.9, oz.slice(i, i + 6).map((m) => ({ t: yuzdesiz(m), sz: 17, madde: true, bosluk: 900 }))), !i);
         }
         // Aksiyonlar: 6 satır / slayt; öncelik renkli
         for (let i = 0; i < aksiyon.length; i += 6) {
@@ -4081,13 +4118,13 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                     aksiyon.slice(i, i + 6).map((a) => [{ t: a[0], b: true, renk: ONCELIK_RENK[a[0]] }, { t: a[1], b: true }, kisa(a[2], 320), a[3]]), [1.0, 1.8, 6.6, 2.2], { sz: 12 }), !i);
         }
         if (siralanan.length) {
-            ekle("Öncelikli bölümler", "Bileşik gösterge (0–100): personel sıkıntısı, İSG riski, iklim işareti, memnuniyet, iş yükü, iyileştirme talebi", (s) => {
+            ekle("Öncelikli bölüm ve alt bölümler", "Bileşik gösterge (0–100): personel sıkıntısı, İSG riski, iklim işareti, memnuniyet, iş yükü, iyileştirme talebi", (s) => {
                 s.cubuk(0.6, 1.95, 12.1, siralanan.slice(0, 10).map((o) => [`${o.b} (${o.n})`, Math.round(o.skor), String(Math.round(o.skor))]), { satirH: Math.min(0.55, 4.4 / Math.min(10, siralanan.length)) });
                 if (kucukBolum.length) s.metin(0.6, 6.3, 12.1, 0.5, { t: `3'ten az görüşmeli bölümler gizlilik için sıralanmadı: ${kucukBolum.join(", ")}`, sz: 11, renk: RENK.soluk });
             });
         }
         for (let i = 0; i < bolumSatir.length; i += 10) {
-            ekle(i ? "Kadro ve memnuniyet (devam)" : "Kadro ve memnuniyet", "Bölüm bazında · personel sıkıntısı: belirten kişi sayısı", (s) => s.tablo(0.6, 1.9, 12.13,
+            ekle(i ? "Kadro ve memnuniyet (devam)" : "Kadro ve memnuniyet", "Bölüm ve alt bölümler (↳) · personel sıkıntısı: belirten kişi sayısı · doluluk: görev süresi / ayda 180 saat", (s) => s.tablo(0.6, 1.9, 12.13,
                 ["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Kapasite doluluğu", "En yüksek kaza riski", "Fazla mesai (saat/ay)"],
                 bolumSatir.slice(i, i + 10).map((r) => [{ t: r[0], b: true }, r[1], r[2], r[3], r[4], { t: r[5], renk: r[5] === "Yüksek" ? RENK.kirmizi : RENK.koyu, b: r[5] === "Yüksek" }, r[7]]),
                 [2.4, 0.8, 1.3, 1.6, 1.7, 1.8, 1.8], { sz: 12 }), !i);
@@ -4103,7 +4140,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             }
             ekle("Vardiya karşılaştırması", "Personel sıkıntısı: belirten kişi · İklim işareti 3 kişiden küçük vardiyalarda gösterilmez", (s) => s.tablo(0.6, 1.9, 12.13,
                 ["Vardiya", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Kapasite doluluğu", "Yüksek İSG riski (kişi)", "Fazla mesai (saat/ay)", "İklim işareti"],
-                vardiyaSatir.slice(0, 11).map((r) => [{ t: r[0], b: true }, ...r.slice(1)]), [2.6, 0.8, 1.3, 1.7, 1.6, 1.5, 1.5, 1.2], { sz: 12 }));
+                vardiyaSatir.slice(0, 11).map((r) => [{ t: r[0], b: true }, ...r.slice(1).map((h) => (typeof h === "string" ? yuzdesiz(h) : h))]), [2.6, 0.8, 1.3, 1.7, 1.6, 1.5, 1.5, 1.2], { sz: 12 }));
         }
         ekle("Kapasite doluluğu", `Görev süresi beyanı / ayda 180 saat · ${v.asiri} kişinin beyanı kapasitenin 1,5 katını aşıyor`, (s) => {
             s.cubuk(0.6, 2.0, 7.4, yukDag, { toplam: v.yukler.length, satirH: 0.65, sz: 14 });
@@ -4119,7 +4156,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             s.metin(7.55, 2.55, 5.0, 4.0, v.egitimListe.slice(0, 8).map((x) => ({ t: `${kisa(x.konu, 46)} (${x.kisi})`, sz: 13, madde: true, bosluk: 300 })));
         });
         ekle("Performans yönetimi", "Faaliyet sonuçlarının ölçülme durumu", (s) => {
-            s.kart(0.6, 2.0, 3.85, 1.9, yuzde(v.olculmuyor, v.n), "performansı ölçülmüyor", RENK.amber);
+            s.kart(0.6, 2.0, 3.85, 1.9, `${v.olculmuyor} / ${v.n}`, "kişinin performansı ölçülmüyor", RENK.amber);
             s.kart(4.74, 2.0, 3.85, 1.9, String(v.gostergeYazan), "kişi gösterge tanımlayabildi");
             s.kart(8.88, 2.0, 3.85, 1.9, String(e.hatalar.length), "olası hata (kalite göstergesi adayı)");
             s.metin(0.6, 4.35, 12.1, 2.3, [
@@ -4165,7 +4202,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         kapak.metin(0.8, 3.75, 6.8, 0.9, [{ t: "Görev tanımı · İşe alım kriterleri · Eğitim ihtiyaçları", sz: 15, renk: RENK.laciMetin, bosluk: 0 },
             { t: "Performans standartları · Çalışma koşulları", sz: 15, renk: RENK.laciMetin, bosluk: 0 }]);
         kapak.metin(0.8, 4.85, 6.6, 1.2, [
-            { t: `${v.n} çalışan · ${v.bolumler.length} bölüm`, sz: 16, b: true, renk: RENK.beyaz, bosluk: 200 },
+            { t: `${v.n} çalışan · ${v.kapsam}`, sz: 16, b: true, renk: RENK.beyaz, bosluk: 200 },
             { t: `Görüşme dönemi ${tarih}`, sz: 13, renk: RENK.laciMetin, bosluk: 200 },
             ...(filtre.length ? [{ t: `Filtre: ${filtre.join(", ")}`, sz: 12, renk: RENK.laciMetin }] : [])]);
         kapak.kutu(0.8, 6.2, 6.3, 0.012, RENK.laciCizgi);
