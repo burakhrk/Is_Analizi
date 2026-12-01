@@ -2747,6 +2747,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
     const sayiHucresi = (n, bos = "-") => ({ t: String(n), h: n ? String(n) : bos, s: "admin-sayi" });
 
+    // Fiziksel iş tarifleri (cinsiyet kelimesi kullanılmaz; kriter işin gerektirdiği efordur)
+    const FIZIKSEL_IHTIYAC_KOKLERI = ["kaldir", "tasi", "palet", "livar", "agir", "buzlama", "buz tas", "yuk tas", "cekme", "depo personel"];
     function isAnalizOzet(liste) {
         const kisiSatir = (ks) => {
             const mem = ks.map((k) => parseFloat(k.cevaplar.memnuniyet)).filter((x) => !Number.isNaN(x));
@@ -2761,7 +2763,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 mem: mem.length ? mem.reduce((a, b) => a + b, 0) / mem.length : null,
                 dusuk: say((k) => ["1", "2"].includes(String(k.cevaplar.memnuniyet))),
                 sikinti: say((k) => evetHayir(k.cevaplar.personel_sikintisi) === "Evet"),
-                erkek: say((k) => iceriyor(metinNormal(`${k.cevaplar.personel_sikintisi || ""} ${k.cevaplar.eleman_yeterli_mi || ""}`), ["erkek"]).length > 0),
+                // İşi tarif eder, kişiyi değil: personel ihtiyacı fiziksel bir iş (palet, buz, taşıma) için belirtilmişse
+                fiziksel: say((k) => evetHayir(k.cevaplar.personel_sikintisi) !== "Hayır" && iceriyor(metinNormal(`${k.cevaplar.personel_sikintisi || ""} ${k.cevaplar.eleman_yeterli_mi || ""}`), FIZIKSEL_IHTIYAC_KOKLERI).length > 0),
                 yetersiz: say((k) => yeterlilik(k.cevaplar.eleman_yeterli_mi) === "Yetersiz"),
                 devamsiz: say((k) => iceriyor(metinNormal(`${k.cevaplar.eleman_yeterli_mi || ""} ${k.cevaplar.personel_sikintisi || ""} ${k.cevaplar.iyilestirme_engelleri || ""}`), ["devamsiz", "gelmeyen", "izinli", "raporlu"]).length > 0),
                 ekKisi,
@@ -2769,15 +2772,23 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 devret: ks.reduce((t, k) => t + tabloSatirlari(k.cevaplar, "yapilmamasi", "is").filter((r) => !YOK_DEGER.test(String(r.is).trim())).length, 0)
             };
         };
-        const basliklar = ["Bölüm", "Kişi", "Memnuniyet (1-5)", "Memnuniyeti düşük (1-2)", "Personel sıkıntısı var", "Erkek personel ihtiyacı", "Eleman yetersiz", "Devamsızlık / izin sorunu", "İstenen ek kişi (5.7)", "Organizasyon değişikliği isteyen", "Devredilmesi istenen iş (5.1)"];
-        const satir = (ad, x) => [ad, sayiHucresi(x.n), { t: x.mem == null ? "" : x.mem.toFixed(1), h: x.mem == null ? "-" : x.mem.toFixed(1).replace(".", ","), s: "admin-sayi" },
-            sayiHucresi(x.dusuk), sayiHucresi(x.sikinti), sayiHucresi(x.erkek), sayiHucresi(x.yetersiz), sayiHucresi(x.devamsiz), sayiHucresi(x.ekKisi), sayiHucresi(x.org), sayiHucresi(x.devret)];
+        const basliklar = ["Bölüm", "Kişi", "Memnuniyet (1-5)", "Memnuniyeti düşük (1-2)", "Personel sıkıntısı var", "Fiziksel iş için eleman ihtiyacı", "Eleman yetersiz", "Devamsızlık / izin sorunu", "İstenen ek kişi (5.7)", "Organizasyon değişikliği isteyen", "Devredilmesi istenen iş (5.1)"];
+        // 3 kişiden küçük bölümlerde oranlar tek kişiyi gösterir: yalnızca kişi sayısı verilir
+        const gizli = { t: "", h: "<span class=\"admin-not\">gizli</span>", s: "admin-sayi" };
+        const satir = (ad, x) => (x.n < 3 && ad !== "Toplam"
+            ? [ad, sayiHucresi(x.n), ...Array(basliklar.length - 2).fill(gizli)]
+            : [ad, sayiHucresi(x.n), { t: x.mem == null ? "" : x.mem.toFixed(1), h: x.mem == null ? "-" : x.mem.toFixed(1).replace(".", ","), s: "admin-sayi" },
+                sayiHucresi(x.dusuk), sayiHucresi(x.sikinti), sayiHucresi(x.fiziksel), sayiHucresi(x.yetersiz), sayiHucresi(x.devamsiz), sayiHucresi(x.ekKisi), sayiHucresi(x.org), sayiHucresi(x.devret)]);
         const tablo = [...bolumGruplari(liste).map(([b, ks]) => satir(b, kisiSatir(ks))), satir("Toplam", kisiSatir(liste))];
         const t = kisiSatir(liste);
         return {
-            html: `<div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${t.sikinti}</strong> kişi personel sıkıntısı (${t.erkek} kişi erkek personel ihtiyacı),
+            html: `<div class="admin-vurgu-kutu">${liste.length} kişiden <strong>${t.sikinti}</strong> kişi personel sıkıntısı (${t.fiziksel} kişi fiziksel iş için eleman ihtiyacı),
                     <strong>${t.yetersiz}</strong> kişi eleman yetersizliği, <strong>${t.devamsiz}</strong> kişi devamsızlık / izin kaynaklı aksama belirtiyor;
                     <strong>${t.org}</strong> kişi organizasyon değişikliği istiyor. Ortalama memnuniyet ${t.mem == null ? "-" : t.mem.toFixed(1).replace(".", ",")} / 5.</div>
+                <p class="admin-not"><strong>Kapsam.</strong> Bu bölüm (formun 5. bölümü; F-02 v2.0'da Bölüm 12) iş değerlemesine girmez ve görev tanımına yazılmaz;
+                    organizasyon ve süreç iyileştirme girdisidir (İş Analizi Uygulayıcı El Kitabı, 1.1). 3 kişiden küçük bölümlerin oranları gizlilik için gösterilmez.</p>
+                <p class="admin-not">"Fiziksel iş için eleman ihtiyacı": personel ihtiyacını palet, buz / livar, kaldırma ve taşıma gibi fiziksel işler için belirtenler.
+                    İhtiyaç işin gerektirdiği fiziksel eforla tanımlanır, cinsiyetle değil (eşit davranma ilkesi).</p>
                 <p class="admin-not">"İstenen ek kişi", 5.7'de yazılan sayının aynı ünvandaki mevcut kişi sayısını (kendisi dahil) aştığı kadardır; yalnızca sayı yazılmış cevaplardan hesaplanır.</p>
                 ${tabloHtml(basliklar, tablo)}`,
             csv: csvVerisi(basliklar, tablo)
