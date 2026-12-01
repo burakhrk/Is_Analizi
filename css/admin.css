@@ -943,3 +943,18 @@ button.admin-dugum:focus-visible {
     width: auto;
     min-width: 160px;
 }
+
+/* Yönetim raporu: sunum ayarları (logolar, hazırlayan) */
+.admin-sunum-ayar {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+}
+.admin-sunum-ayar summary { cursor: pointer; font-weight: 600; }
+.admin-sunum-hazirlayan { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.admin-sunum-hazirlayan input { flex: 0 1 320px; min-width: 0; }
+.admin-sunum-logo { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.admin-sunum-logo > span { min-width: 140px; }
+.admin-sunum-logo img { height: 40px; max-width: 140px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 2px; }

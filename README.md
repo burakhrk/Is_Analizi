@@ -122,11 +122,16 @@ eğitim, performans, çalışma koşulları, çalışma iklimi (yalnızca toplu 
 memnuniyet, öneri temaları, bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
 geçen kayıtlı kişi adları maskelenir. Filtrelere uyar
 (bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
-**PowerPoint indir** aynı veriden 16:9 bir sunum (.pptx, ~18 slayt) üretir: kapak,
-yönetici özeti, aksiyonlar, öncelikli bölümler, kadro, kapasite, işe alım, eğitim,
-performans, çalışma koşulları, iklim (yalnızca toplu sayılar), memnuniyet, öneri
-temaları ve yöntem. Grafikler PowerPoint şekilleridir, metinler düzenlenebilir; dosya
-tarayıcıda, dış kütüphane indirilmeden oluşturulur ve kişi adı içermez.
+**PowerPoint indir** aynı veriden 16:9 bir sunum (.pptx, ~21 slayt) üretir: logolu
+kapak, içindekiler, "bir bakışta" göstergeleri, yönetici özeti, öncelik renkli
+aksiyonlar, öncelikli bölümler, kadro, kapasite, işe alım, eğitim, performans, çalışma
+koşulları, iklim (yalnızca toplu sayılar), memnuniyet, öneri temaları, yöntem ve
+kapanış. Her slaytta Kılıç Holding ve Agromey logoları ile "Hazırlayan" bilgisi yer
+alır. **Sunum ayarları** kutusundan hazırlayan adı değiştirilebilir ve logolar (PNG /
+JPG) yüklenebilir; Kılıç logosu `assets/logo-kilic.jpg` dosyasından varsayılan gelir,
+yüklenmeyen logo yerine kurum adı yazılır. Grafikler PowerPoint şekilleridir, metinler
+düzenlenebilir; dosya tarayıcıda, dış kütüphane indirilmeden oluşturulur ve kişi adı
+içermez.
 **Çalışma Koşulları** sekmesi olumsuz çalışma koşullarını gösterir: bölüm risk kartı
 (en yüksek iş kazası riski, başlıca ortam koşulları, fiziksel efor, fazla mesai ve nöbet,
 kapasite doluluğu, memnuniyet), şiddet × sıklık risk matrisi ve yüksek riskli çalışanlar,
