@@ -958,3 +958,113 @@ button.admin-dugum:focus-visible {
 .admin-sunum-logo { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .admin-sunum-logo > span { min-width: 140px; }
 .admin-sunum-logo img { height: 40px; max-width: 140px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 2px; }
+
+/* Raporlama ağacı: organizasyon şeması görünümü (amir üstte, bağlıları altında yan yana) */
+.admin-sema {
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px 0 16px;
+}
+.admin-sema-agac {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 12px 8px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+}
+.admin-sema-agac > ul { width: max-content; margin: 0 auto; }
+.admin-sema-tekler { flex-basis: 100%; }
+.admin-sema-not { color: var(--primary); font-weight: 400; }
+.admin-sema ul {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    padding: 20px 0 0;
+    list-style: none;
+}
+.admin-sema-agac > ul { padding-top: 0; }
+.admin-sema li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 6px 0;
+}
+.admin-sema-agac > ul > li { padding-top: 0; }
+/* Kardeşleri birleştiren yatay çizgi ve her karta inen dikey çizgi */
+.admin-sema li::before,
+.admin-sema li::after {
+    position: absolute;
+    top: 0;
+    right: 50%;
+    width: 50%;
+    height: 20px;
+    border-top: 1px solid #9aa6bb;
+    content: "";
+}
+.admin-sema li::after {
+    right: auto;
+    left: 50%;
+    border-left: 1px solid #9aa6bb;
+}
+.admin-sema li:only-child::before,
+.admin-sema li:only-child::after,
+.admin-sema-agac > ul > li::before,
+.admin-sema-agac > ul > li::after { display: none; }
+.admin-sema li:only-child { padding-top: 0; }
+.admin-sema li:first-child::before,
+.admin-sema li:last-child::after { border: 0 none; }
+.admin-sema li:last-child::before {
+    border-right: 1px solid #9aa6bb;
+    border-radius: 0 6px 0 0;
+}
+.admin-sema li:first-child::after { border-radius: 6px 0 0 0; }
+/* Amirden aşağı inen çizgi */
+.admin-sema ul ul::before {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 20px;
+    border-left: 1px solid #9aa6bb;
+    content: "";
+}
+.admin-sema .admin-dugum {
+    position: relative;
+    width: 168px;
+    max-width: 168px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.admin-sema .admin-dugum strong { font-size: 13px; }
+.admin-sema-rozet {
+    justify-self: center;
+    margin-top: 2px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: var(--primary-dark) !important;
+    font-size: 11px !important;
+}
+/* Ekibi olmayan çok sayıdaki bağlı: tek sütunda */
+.admin-sema-grup {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+}
+.admin-sema-grup .admin-dugum { width: 168px; padding: 6px 10px; }
+.admin-sema-grup.yatay {
+    display: flex;
+    flex-wrap: wrap;
+}
+.admin-sema-tekler { padding: 12px 8px; }

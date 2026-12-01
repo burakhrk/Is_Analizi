@@ -47,7 +47,10 @@ alınır); aynı kayıt tekrar gelirse en güncel hali kalır.
 Sekmeler: Kişiler (filtre, aramada eşleşen cümle, sıralama, detay, Word),
 Soru Bazlı (cevap dağılımı, çubuğa tıklayıp süzme), Görev Havuzu (benzer
 görevler birleşik, aylık iş yükü), Karşılaştırma (departman / bölüm / ünvan /
-görüşmeci / vardiya bazında), Raporlama Ağacı (üst amir cevaplarından), Süreç
+görüşmeci / vardiya bazında), Raporlama Ağacı (üst amir cevaplarından; organizasyon şeması
+görünümü: amir üstte, bağlıları altında yan yana, ekibi olmayan çok sayıda bağlı tek
+sütunda; kısaltılmış, yazım hatalı ya da birden çok ad yazılmış amirler kayıtlı kişiyle
+eşleştirilir; "Liste" ile girintili görünüme geçilir), Süreç
 (birimler arası belge akışı, iş tekrarı, onay zinciri), Risk (yedeklilik, hata
 ve kontrol boşluğu, yetki uyumu), Verimlilik (otomasyon potansiyeli, görev
 profili, sistem matrisi), Görev Tanımı (kişi ya da ünvan bazında taslak; Word
