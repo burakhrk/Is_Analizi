@@ -3627,8 +3627,12 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         ].filter(Boolean);
         const aksiyon = raporAksiyonlari(v);
         if (e.kontrolsuz) aksiyon.push(["Orta", "Kontrol ve onay", `${e.kontrolsuz} iş için kontrol / onay eden belirtilmemiş; kontrol noktaları ve sorumluları tanımlanmalı.`, "Birim yöneticileri, Kalite"]);
-        const orgSorun = e.orgKontrol.filter((x) => x.tur === "hata" || x.tur === "uyari").length;
-        if (orgSorun) aksiyon.push(["Düşük", "Veri kalitesi", `${orgSorun} kayıtta bölüm / departman tutarsız; Organizasyon sekmesinde yapı onaylanıp kayıtlar düzeltilmeli.`, "Görüşmeciler, İK"]);
+        // Hata (yer değiştirmiş / yanlış departman) kesindir; uyarı (bölüm yerine üst birim) departman düzeyindeki roller için doğru olabilir
+        const orgHata = e.orgKontrol.filter((x) => x.tur === "hata").length, orgUyari = e.orgKontrol.filter((x) => x.tur === "uyari").length;
+        if (orgHata || orgUyari) aksiyon.push(["Düşük", "Veri kalitesi", [
+            orgHata ? `${orgHata} kayıtta bölüm / departman hatalı (yer değiştirmiş ya da yanlış departman)` : "",
+            orgUyari ? `${orgUyari} kayıtta bölüm yerine üst birim yazılmış (departman düzeyindeki roller için doğru olabilir, kontrol edilmeli)` : ""
+        ].filter(Boolean).join("; ") + `. Organizasyon sekmesinde ${sozluk._yapi ? "" : "yapı onaylanıp "}kayıtlar düzeltilmeli${sozluk._yapi ? "" : " (yapı onaylanmadı; sayılar panel tahminidir)"}.`, "Görüşmeciler, İK"]);
         const sira = { "Yüksek": 0, "Orta": 1, "Düşük": 2 };
         aksiyon.sort((a, b) => sira[a[0]] - sira[b[0]]);
 
@@ -3994,7 +3998,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         for (let i = 0; i < aksiyon.length; i += 6) {
             ekle(i ? "Önerilen aksiyonlar (devam)" : "Önerilen aksiyonlar", "Öncelik ve önerilen sorumlu", (s) =>
                 s.tablo(0.6, 1.9, 12.13, ["Öncelik", "Alan", "Aksiyon", "Sorumlu"],
-                    aksiyon.slice(i, i + 6).map((a) => [{ t: a[0], b: true, renk: ONCELIK_RENK[a[0]] }, { t: a[1], b: true }, kisa(a[2], 170), a[3]]), [1.0, 1.8, 6.6, 2.2], { sz: 12 }), !i);
+                    aksiyon.slice(i, i + 6).map((a) => [{ t: a[0], b: true, renk: ONCELIK_RENK[a[0]] }, { t: a[1], b: true }, kisa(a[2], 320), a[3]]), [1.0, 1.8, 6.6, 2.2], { sz: 12 }), !i);
         }
         if (siralanan.length) {
             ekle("Öncelikli bölümler", "Bileşik gösterge (0–100): personel sıkıntısı, İSG riski, iklim işareti, memnuniyet, iş yükü, iyileştirme talebi", (s) => {
