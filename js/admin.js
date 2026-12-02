@@ -5486,6 +5486,29 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // ---- PDF dışı kişiler: formu PDF olarak indirilmez, adı diğer kişilerin PDF'lerinde görünmez.
+    // Analizlerde ve kişi sayısında kalır. Sözlükte (_pdfDisi: { id: ad }) saklanır, sözlükle yedeklenir.
+    const pdfDisiMi = (k) => {
+        const d = sozluk._pdfDisi || {};
+        return !!d[k.id] || Object.values(d).some((ad) => adAnahtari(ad) && adAnahtari(ad) === adAnahtari(k.ad));
+    };
+    function pdfDisiDegistir(k) {
+        const d = { ...(sozluk._pdfDisi || {}) };
+        if (pdfDisiMi(k)) Object.keys(d).forEach((id) => { if (id === k.id || adAnahtari(d[id]) === adAnahtari(k.ad)) delete d[id]; });
+        else d[k.id] = k.ad;
+        if (Object.keys(d).length) sozluk._pdfDisi = d; else delete sozluk._pdfDisi;
+        sozlukYaz();
+    }
+    // PDF'e girecek kayıtlar: PDF dışı kişiler çıkarılır, adları diğer cevaplardan silinir
+    function pdfKayitlari(liste) {
+        const adlar = [...new Set(Object.values(sozluk._pdfDisi || {}).map(adAnahtari).filter(Boolean))];
+        const desen = adlar.length ? new RegExp(adlar.map((a) => a.split(" ").map(trDesen).join("\\s+")).join("|"), "giu") : null;
+        const temizle = (v) => (typeof v === "string" ? (desen ? v.replace(desen, "").replace(/\s{2,}/g, " ").replace(/^[\s,;\/-]+|[\s,;\/-]+$/g, "") : v)
+            : Array.isArray(v) ? v.map(temizle) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, temizle(b)])) : v);
+        const disarida = liste.filter(pdfDisiMi);
+        return { kayitlar: liste.filter((k) => !pdfDisiMi(k)).map((k) => ({ form_tarihi: k.form_tarihi, cevaplar: temizle(k.cevaplar) })), disarida };
+    }
+
     // ---- Kişi başına ayrı PDF, tek zip: yazdırma görünümü html2canvas ile çizilir, jsPDF ile A4 sayfalara bölünür ----
     // Sayfa sonları soru / tablo satırı sınırlarına denk getirilir; görüntü tabanlı PDF'tir (metin seçilemez).
     async function kisiPdfVerisi(kayit) {
@@ -5527,7 +5550,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     async function kisiPdfZipIndir() {
-        const liste = siraliKisiler(filtreliKayitlar());
+        const { kayitlar: liste, disarida } = pdfKayitlari(siraliKisiler(filtreliKayitlar()));
         if (!liste.length) return;
         if (typeof html2canvas !== "function" || !window.jspdf?.jsPDF) { alert("PDF kütüphanesi yüklenemedi."); return; }
         const dugme = $("kisiPdfZipBtn");
@@ -5537,18 +5560,17 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             const zip = new PizZip();
             const adlar = new Set();
             for (let i = 0; i < liste.length; i++) {
-                const k = liste[i];
+                const kayit = liste[i];
                 dugme.textContent = `PDF ${i + 1}/${liste.length}…`;
-                mesajGoster(`PDF hazırlanıyor: ${i + 1} / ${liste.length} (${k.ad})`);
+                mesajGoster(`PDF hazırlanıyor: ${i + 1} / ${liste.length} (${kayit.cevaplar.personel_ismi || ""})`);
                 await new Promise((r) => setTimeout(r, 0));
-                const kayit = { form_tarihi: k.form_tarihi, cevaplar: k.cevaplar };
                 let ad = kayitDosyaAdi(kayit).replace(/\.json$/, "");
                 for (let j = 2; adlar.has(ad); j++) ad = `${kayitDosyaAdi(kayit).replace(/\.json$/, "")}-${j}`;
                 adlar.add(ad);
                 zip.file(`${ad}.pdf`, await kisiPdfVerisi(kayit));
             }
             saveAs(zip.generate({ type: "blob", mimeType: "application/zip" }), `is-analizi-formlari-pdf-${liste.length}-kisi-${bugun()}.zip`);
-            mesajGoster(`${liste.length} kişinin formu ayrı PDF olarak tek zip dosyasına indirildi (filtreler uygulandı).`);
+            mesajGoster(`${liste.length} kişinin formu ayrı PDF olarak tek zip dosyasına indirildi (filtreler uygulandı${disarida.length ? `; PDF dışı: ${disarida.map((k) => k.ad).join(", ")}` : ""}).`);
         } finally {
             dugme.disabled = false;
             dugme.textContent = eskiMetin;
@@ -5600,6 +5622,13 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     // ---- kişi detayı ----
+    function pdfDisiDugmesi(k) {
+        const disi = pdfDisiMi(k);
+        $("detayPdfDisiBtn").textContent = disi ? "PDF'e al" : "PDF'e alma";
+        $("detayPdfDisiBtn").title = disi ? "Bu kişi PDF dışında; tıklayınca PDF çıktılarına geri alınır" : "Formu PDF olarak indirilmesin, adı diğer PDF'lerde görünmesin (analizlerde kalır)";
+        $("detayPdfBtn").disabled = disi;
+    }
+
     function detayAc(id) {
         const k = kayitlar.find((x) => x.id === id);
         if (!k) return;
@@ -5611,6 +5640,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             k.duzeltmeler?.length && `Panelde ${k.duzeltmeler.length} düzeltme`]
             .filter(Boolean).join(" · ");
         $("detayJsonBtn").textContent = k.duzeltmeler?.length ? "Düzeltilmiş JSON indir" : "JSON indir";
+        pdfDisiDugmesi(k);
         detayIcerikCiz(k);
         const acikti = !$("detayModal").classList.contains("hidden");
         $("detayModal").classList.remove("hidden");
@@ -5770,7 +5800,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
 
     function duzenModu(acik) {
         durum.duzenle = acik;
-        ["detayDuzenleBtn", "detayJsonBtn", "detayWordBtn", "detayPdfBtn", "detayKaldirBtn"].forEach((id) => $(id).classList.toggle("hidden", acik));
+        ["detayDuzenleBtn", "detayJsonBtn", "detayWordBtn", "detayPdfBtn", "detayPdfDisiBtn", "detayKaldirBtn"].forEach((id) => $(id).classList.toggle("hidden", acik));
         ["detayKaydetBtn", "detayVazgecBtn"].forEach((id) => $(id).classList.toggle("hidden", !acik));
         if (durum.detayId) detayIcerikCiz(kayitlar.find((x) => x.id === durum.detayId));
         $(acik ? "detayKaydetBtn" : "detayDuzenleBtn").focus();
@@ -6221,6 +6251,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             if (veri._yoksay && typeof veri._yoksay === "object") yeni._yoksay = veri._yoksay;
             if (veri._yapi && typeof veri._yapi === "object") yeni._yapi = veri._yapi;
             if (veri._raporlama && typeof veri._raporlama === "object") yeni._raporlama = veri._raporlama;
+            if (veri._pdfDisi && typeof veri._pdfDisi === "object") yeni._pdfDisi = veri._pdfDisi;
             const sayi = SOZLUK_ALANLARI.reduce((t, a) => t + Object.keys(yeni[a.id] || {}).length, 0);
             if (Object.keys(sozluk).length && !confirm(`Mevcut sözlük, dosyadaki ${sayi} eşlemeyle değiştirilsin mi?`)) return;
             sozluk = yeni;
@@ -6293,13 +6324,22 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // PDF: görüşme panelindeki yazdırma görünümü (panel düzeltmeleri dahil); tarayıcıda "PDF olarak kaydet"
     $("detayPdfBtn").addEventListener("click", () => {
         const k = kayitlar.find((x) => x.id === durum.detayId);
-        if (k) kayitYazdir({ form_tarihi: k.form_tarihi, cevaplar: k.cevaplar });
+        if (!k) return;
+        if (pdfDisiMi(k)) { alert(`${k.ad} PDF dışı olarak işaretli; formu PDF olarak indirilmez.`); return; }
+        kayitYazdir(pdfKayitlari([k]).kayitlar[0]);
+    });
+    $("detayPdfDisiBtn").addEventListener("click", () => {
+        const k = kayitlar.find((x) => x.id === durum.detayId);
+        if (!k) return;
+        pdfDisiDegistir(k);
+        pdfDisiDugmesi(k);
+        mesajGoster(pdfDisiMi(k) ? `${k.ad} PDF dışı: formu PDF olarak indirilmez, adı diğer PDF'lerde görünmez; analizlerde ve kişi sayısında kalır.` : `${k.ad} yeniden PDF'e alınıyor.`);
     });
     $("topluPdfBtn").addEventListener("click", () => {
-        const liste = siraliKisiler(filtreliKayitlar());
+        const { kayitlar: liste, disarida } = pdfKayitlari(siraliKisiler(filtreliKayitlar()));
         if (!liste.length) return;
-        if (liste.length > 15 && !confirm(`${liste.length} kişinin formu tek PDF'e hazırlanacak (her kişi ayrı sayfada başlar). Devam edilsin mi?`)) return;
-        kayitlariYazdir(liste.map((k) => ({ form_tarihi: k.form_tarihi, cevaplar: k.cevaplar })), `is-analizi-formlari-${liste.length}-kisi-${bugun()}`);
+        if (liste.length > 15 && !confirm(`${liste.length} kişinin formu tek PDF'e hazırlanacak (her kişi ayrı sayfada başlar)${disarida.length ? `; PDF dışı: ${disarida.map((k) => k.ad).join(", ")}` : ""}. Devam edilsin mi?`)) return;
+        kayitlariYazdir(liste, `is-analizi-formlari-${liste.length}-kisi-${bugun()}`);
     });
     $("kisiPdfZipBtn").addEventListener("click", () => kisiPdfZipIndir().catch((e) => { console.error(e); alert("PDF'ler hazırlanamadı: " + e.message); }));
     $("detayDuzenleBtn").addEventListener("click", () => duzenModu(true));

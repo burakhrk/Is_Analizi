@@ -187,7 +187,8 @@ süreciyle ele alınmalıdır.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
 sayfada) aktarılır. **Toplu PDF** filtrelenen formları tarayıcının yazdırma penceresiyle
-tek PDF'te verir; **Kişi başı PDF (zip)** her kişinin formunu ayrı bir PDF dosyası olarak
+tek PDF'te verir; kişi detayındaki **PDF'e alma** ile işaretlenen kişinin formu hiçbir PDF'e girmez,
+adı diğer formların PDF'lerinde görünmez (analizlerde ve kişi sayısında kalır; işaret sözlükle yedeklenir); **Kişi başı PDF (zip)** her kişinin formunu ayrı bir PDF dosyası olarak
 tek zip'e koyar (A4, sayfa sonları soru ve tablo satırı aralarında, sayfa numaralı;
 html2canvas + jsPDF ile tarayıcıda üretilir, görüntü tabanlıdır, 48 kişi ≈ 20 sn / 70 MB).
 **Toplu JSON indir** paneldeki tüm kişileri (filtreler
