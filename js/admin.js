@@ -2328,11 +2328,11 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // =====================================================================
 
     // Kademe ünvandan çıkarılır (parantez içi yok sayılır); sıra önemlidir:
-    // "Üretim vardiya sorumlusu Boylama mühendisi" -> Mühendis, "Aşçı Yardımcısı" -> Personel
+    // "Üretim vardiya sorumlusu Boylama mühendisi" -> Mühendis, "Aşçı" ve "Aşçı Yardımcısı" -> Personel
     const KADEMELER = [
         ["Müdür", ["mudur"]], ["Şef", ["sef"]], ["Amir", ["amir"]], ["Mühendis", ["muhendis"]],
         ["Sorumlu / Uzman", ["sorumlu", "uzman"]], ["Formen", ["formen"]],
-        ["Personel", ["yardimci", "personel", "isci", "operator", "eleman"]], ["Usta", ["usta", "asci"]],
+        ["Personel", ["yardimci", "personel", "isci", "operator", "eleman", "asci"]], ["Usta", ["usta"]],
         ["Teknik", ["teknik", "teknisyen", "bakim"]]
     ];
     const KADEME_SIRASI = [...KADEMELER.map(([ad]) => ad), "Diğer"];
