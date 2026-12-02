@@ -147,17 +147,16 @@ sıkıntısı, eleman yeterliliği, devamsızlık, istenen ek kişi ve organizas
 talebi; başka kadroya devredilmesi istenen işler (5.1, 5.4); yapılamayan işler, yeni
 hizmet önerileri ve koordinasyon sorunları (5.2, 5.3, 5.5); öneri ve engellerin
 (5.10–5.12) 13 temaya dağılımı; organizasyon önerileri (5.13).
-**Yönetim Raporu** sekmesi tüm analizleri çalışan adı içermeyen tek bir belgede özetler
+**Yönetim Raporu** sekmesi tüm analizleri tek bir belgede özetler (yalnız direktöre sunulur;
+kişi adları maskelenmez, küçük bölümler de gösterilir)
 (16 bölüm, içindekiler ve çubuk grafiklerle): yönetici özeti, öncelik ve önerilen
-sorumluyla aksiyon listesi, öncelikli bölümler (bileşik gösterge; yalnızca en az 3
-görüşmeli bölümler), organizasyon yapısı ve kadro, bölüm × vardiya dağılımı ve vardiya karşılaştırması
+sorumluyla aksiyon listesi, öncelikli bölümler (öncelik puanı 0–100; tüm bölümler), organizasyon yapısı ve kadro, bölüm × vardiya dağılımı ve vardiya karşılaştırması
 (vardiyalar görüşmede söylendiği gibi, çoğunlukla amir adıyla), zaman dağılımı ve görev profili (görev süreleri kapasite
 doluluğu olarak değil, her görevin kişinin zamanındaki payı olarak yorumlanır; kişi
 başı toplam %100), görev çakışması ve sorumluluk, süreç ve
 belge akışları, yedeklilik / hata / yetki riskleri, kademe bazında işe alım kriterleri,
-eğitim, performans, çalışma koşulları, çalışma iklimi (yalnızca toplu sayılar),
-memnuniyet, öneri temaları ve iyileştirme engelleri (ayrı ayrı), bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
-geçen kayıtlı kişi adları maskelenir. Filtrelere uyar
+eğitim, performans, çalışma koşulları, çalışma iklimi (toplu sayılar),
+memnuniyet, öneri temaları ve iyileştirme engelleri (ayrı ayrı), bölüm profilleri ve yöntem / sınırlılıklar. Filtrelere uyar
 (bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
 Bölüm sayıları ve bölüm tabloları Organizasyon sekmesindeki yapıya göre hesaplanır:
 ana bölüm (Üretim, Kalite…) ve alt bölüm (Fileto, Donuk…; tabloda "↳"); formda alanlar
@@ -182,8 +181,8 @@ ortam × faktör ve bölüm × faktör tabloları, kişi bazında fazla mesai (a
 **Çalışma İklimi** sekmesi 4.6.2 sosyal sorunlar ile 4.9, 5.3, 5.4, 5.9, 5.12 ve en
 zor yanlar cevaplarındaki psikolojik taciz (mobbing), aşağılama, ayrımcılık, çatışma,
 rol belirsizliği ve iş yükü adaletsizliği işaretlerini şiddet düzeyiyle gösterir; adı
-geçen kişilerin kaç farklı görüşmede anıldığını sayar. İsimler varsayılan olarak
-gizlenir (metin ve CSV dahil). İşaretler doğrulanmamış beyandır; İK / etik kurul
+geçen kişilerin kaç farklı görüşmede anıldığını sayar. İsimler açık gösterilir;
+gerekirse "İsimleri gizle" ile gizlenir (metin ve CSV dahil). İşaretler doğrulanmamış beyandır; İK / etik kurul
 süreciyle ele alınmalıdır.
 Her görünüm
 CSV'ye, filtrelenen kişilerin tüm cevapları Excel'e (.xlsx, tablolar ayrı
