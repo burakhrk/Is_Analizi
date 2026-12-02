@@ -3765,20 +3765,21 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const iklim = liste.map(iklimIsaretleri);
         const iklimYuksek = iklim.filter((x) => x.siddet === 2).length;
         const iklimKat = IKLIM_KATEGORILERI.map((kt) => [kt.ad, iklim.filter((x) => x.kategoriler.includes(kt)).length]).filter(([, s]) => s);
-        // Öneri temaları
-        const oneri = new Map();
-        liste.forEach((k) => {
-            const temalar = new Set(["verimlilik_onerileri", "performans_artirma", "iyilestirme_engelleri"].flatMap((a) => maddeler(k.cevaplar[a]).flatMap(temalariBul)));
-            temalar.forEach((t) => oneri.set(t, (oneri.get(t) || 0) + 1));
-        });
-        const oneriListe = [...oneri.entries()].sort((a, b) => b[1] - a[1]);
+        // Öneri (5.10, 5.11) ve engel (5.12) temaları ayrı sayılır: temadan söz eden kişi sayısı
+        const temaSay = (alanlar) => {
+            const m = new Map();
+            liste.forEach((k) => new Set(alanlar.flatMap((a) => maddeler(k.cevaplar[a]).flatMap(temalariBul))).forEach((t) => m.set(t, (m.get(t) || 0) + 1)));
+            return [...m.entries()].sort((a, b) => b[1] - a[1]);
+        };
+        const oneriListe = temaSay(["verimlilik_onerileri", "performans_artirma"]);
+        const engelListe = temaSay(["iyilestirme_engelleri"]);
         // Veri kalitesi
         const taslak = say((k) => k.durum !== "tamamlandi");
         const gorusmeciYok = say((k) => bosMu(k.cevaplar.gorusmeci));
         const gorevsiz = say((k) => !(k.cevaplar.gorevler || []).length);
         return {
             n, bolumler, anaBolumler, birim, altSayisi, kapsam, tarihler, memnuniyet, sikinti, yetersiz, devamsiz, orgIsteyen, devret, yukler, asiri, dusuk, otomasyonSaat, yedekRisk,
-            egitimListe, olculmuyor, gostergeYazan, kosul, kazaYuksek, meslekYuksek, faktor, iyilestirme, iklim, iklimYuksek, iklimKat, oneriListe,
+            egitimListe, olculmuyor, gostergeYazan, kosul, kazaYuksek, meslekYuksek, faktor, iyilestirme, iklim, iklimYuksek, iklimKat, oneriListe, engelListe,
             taslak, gorusmeciYok, gorevsiz, dusukMemnun: say((k) => ["1", "2"].includes(String(k.cevaplar.memnuniyet)))
         };
     }
@@ -3906,7 +3907,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const oz = [
             `${v.n} çalışanla görüşüldü (${v.kapsam}); ortalama iş memnuniyeti ${virgul(v.memnuniyet)} / 5, ${v.dusukMemnun} kişi memnuniyetini 1-2 olarak değerlendiriyor.`,
             `${v.sikinti} kişi (${yuzde(v.sikinti, v.n)}) personel sıkıntısı, ${v.yetersiz} kişi eleman yetersizliği, ${v.devamsiz} kişi devamsızlık / izin kaynaklı aksama belirtiyor.`,
-            siralanan.length ? `En çok müdahale gerektiren bölümler: ${siralanan.slice(0, 3).map((o) => `${o.b} (${Math.round(o.skor)})`).join(", ")} (bileşik gösterge, 0–100; en az 3 görüşmeli bölümler).` : "",
+            siralanan.length ? `En çok müdahale gerektiren bölümler, öncelik puanına göre: ${siralanan.slice(0, 3).map((o) => `${o.b} (${Math.round(o.skor)} / 100)`).join(", ")}. Öncelik puanı: personel sıkıntısı belirtenlerin, İSG riskini yüksek görenlerin ve iklim işareti olanların oranı, memnuniyet düşüklüğü ((5 − ortalama) / 4) ve kişi başı iyileştirme talebinin (madde / 5, en çok 1) ortalaması × 100; en az 3 görüşmeli bölümler sıralanır.` : "",
             enCokKategori.length ? `Çalışma zamanının en büyük kısmı ${enCokKategori.map((x) => `${x.ad.toLocaleLowerCase("tr-TR")} (${yuzdeMetin(x.oran)})`).join(" ve ")} işlerine gidiyor.` : "",
             `${v.kazaYuksek} çalışan iş kazası, ${v.meslekYuksek} çalışan meslek hastalığı riskini yüksek görüyor; en sık ortam koşulları ${[...v.faktor.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f, s]) => `${f.toLocaleLowerCase("tr-TR")} (${s})`).join(", ") || "-"}.`,
             `${v.olculmuyor} kişi (${yuzde(v.olculmuyor, v.n)}) performansının ölçülmediğini söylüyor; yalnızca ${v.gostergeYazan} kişi bir performans göstergesi tanımlayabildi.`,
@@ -3914,7 +3915,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             `${v.iklim.filter((x) => x.sosyalVar).length} kişi sosyal sorun bildirdi; ${v.iklimYuksek} görüşmede psikolojik taciz ya da aşağılama işareti var.`,
             `${v.yedekRisk} pozisyonda vekâlet eden yok ve iş kritik; ${v.devret} iş başka bir kadroya ait görülüyor; ${e.yetkiIsteyen.length} kişi ek yetki ihtiyacı belirtiyor.`,
             nt.isler.length ? `${nt.isler.length} iş birden fazla bölümde yürütülüyor (${nt.tartismali.length === nt.isler.length ? "tamamında" : `${nt.tartismali.length} tanesinde`} yapanlardan en az biri işi kendi tanımı dışında görüyor); ${nt.harici.length} kişi iş tanımı dışında iş yaptığını, ${nt.talimat.length} kişi amiri dışında en az 3 kişiden talimat aldığını belirtiyor.` : "",
-            v.oneriListe.length ? `Çalışanların en sık öneri ve engel temaları: ${v.oneriListe.slice(0, 3).map(([t, s]) => `${t.toLocaleLowerCase("tr-TR")} (${s} kişi)`).join(", ")}.` : "",
+            v.oneriListe.length ? `Çalışanların en sık öneri temaları (5.10–5.11): ${v.oneriListe.slice(0, 3).map(([t, s]) => `${t.toLocaleLowerCase("tr-TR")} (${s} kişi)`).join(", ")}.` : "",
+            v.engelListe.length ? `İyileştirmenin önündeki en sık engeller (5.12): ${v.engelListe.slice(0, 3).map(([t, s]) => `${t.toLocaleLowerCase("tr-TR")} (${s} kişi)`).join(", ")}.` : "",
             `Ayda yaklaşık ${dk(v.otomasyonSaat)} saat tekrarlayan veri, evrak ve iletim işi otomasyon adayı.`
         ].filter(Boolean);
         const aksiyon = raporAksiyonlari(v);
@@ -3986,7 +3988,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const vardiyaSatir = vardiyalar.map(([d, ks]) => {
             const n = ks.length, x = ks.map(kisiKosullari);
             const sik = ks.filter((k) => evetHayir(k.cevaplar.personel_sikintisi) === "Evet").length;
-            return [d, n, virgul(ort(ks.map((k) => parseFloat(k.cevaplar.memnuniyet)))), `${sik} (${yuzde(sik, n)})`,
+            return [d, n, virgul(ort(ks.map((k) => parseFloat(k.cevaplar.memnuniyet)))), `${sik} / ${n}`,
                 enBuyukPay(ks),
                 x.filter((z) => (z.kaza ?? 0) >= 6 || (z.meslek ?? 0) >= 6).length, virgul(ort(x.map((z) => z.mesai))),
                 n >= 3 ? ks.filter((k) => iklimIsaretleri(k).kategoriler.length).length : "—"];
@@ -4030,22 +4032,23 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const bolumler = [
             ["Yönetici özeti", `<ul>${oz.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`],
             ["Önerilen aksiyonlar", rTablo(["Öncelik", "Alan", "Aksiyon", "Önerilen sorumlu"], aksiyon, "Aksiyon önerisi çıkmadı.")],
-            ["Öncelikli bölümler", `<p class="admin-not">Bileşik gösterge (0–100): personel sıkıntısı, yüksek İSG riski ve çalışma iklimi işareti oranları, memnuniyet düşüklüğü
-                    ve kişi başı iyileştirme talebinin ortalaması. Oranlar tek tek kişileri belli etmesin diye yalnızca en az 3 görüşmeli bölümler sıralanır.</p>
-                ${rTablo(["Bölüm", "Görüşme", "Gösterge", "Personel sıkıntısı", "Yüksek İSG riski", "İklim işareti", "Memnuniyet"], siralanan.map((o) => [
+            ["Öncelikli bölümler", `<p class="admin-not"><strong>Öncelik puanı (0–100)</strong>: personel sıkıntısı belirtenlerin, İSG riskini yüksek görenlerin ve iklim işareti olanların oranı, memnuniyet düşüklüğü ((5 − ortalama) / 4) ve kişi başı iyileştirme talebinin (madde / 5, en çok 1) ortalaması × 100.
+                    Puan yükseldikçe bölüm daha çok müdahale gerektirir. Oranlar tek tek kişileri belli etmesin diye yalnızca en az 3 görüşmeli bölümler sıralanır.</p>
+                ${rTablo(["Bölüm", "Görüşme", "Öncelik puanı", "Personel sıkıntısı belirten", "İSG riskini yüksek gören", "İklim işareti olan", "Memnuniyet"], siralanan.map((o) => [
                     o.b, o.n, rCubuk(o.skor / 100, String(Math.round(o.skor))), yuzdeMetin(o.bilesen.sikinti), yuzdeMetin(o.bilesen.risk), yuzdeMetin(o.bilesen.iklim), virgul(o.mem)]),
                     "En az 3 görüşmeli bölüm yok.")}
                 ${kucukBolum.length ? `<p class="admin-not">Sıralamaya alınmayan az görüşmeli bölümler: ${esc(kucukBolum.join(", "))}.</p>` : ""}`],
-            ["Organizasyon ve kadro", `${rTablo(["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Zamanın en büyük payı", "En yüksek kaza riski", "Başlıca ortam koşulları", "Fazla mesai (saat/ay)"], bolumSatir)}
+            ["Organizasyon ve kadro", `${rTablo(["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı belirten", "Zamanın en büyük payı", "En yüksek kaza riski", "Başlıca ortam koşulları", "Fazla mesai (saat/ay)"], bolumSatir)}
                 <p><strong>Organizasyon yapısı</strong> (Organizasyon sekmesindeki tanım${sozluk._yapi ? "" : "; henüz onaylanmamış, panel önerisi"}):</p>
                 <ul>${e.orgAgac.map((x) => `<li><strong>${esc(x.d)}</strong>${x.altlar.length ? `: ${esc(x.altlar.join(", "))}` : ""}</li>`).join("")}</ul>
                 <p>${v.orgIsteyen} kişi organizasyon şemasında değişiklik öneriyor; ${v.devret} iş, yapan kişi tarafından başka bir kadroya ait görülüyor.</p>`],
             ...(vardiyaVar ? [["Bölüm ve vardiya kırılımı", `<p class="admin-not">Vardiyalar görüşmede söylendiği gibi, çoğunlukla vardiya amirinin adıyla anılır; farklı yazımlar
-                    Ad Eşleme sekmesinde birleştirilebilir. İklim işareti gizlilik için 3 kişiden küçük vardiyalarda gösterilmez.</p>
+                    Ad Eşleme sekmesinde birleştirilebilir. Personel sıkıntısı belirten: "personel sıkıntısı çekiyor musunuz?" (5.8) sorusuna evet diyen kişi / vardiyadaki görüşme.
+                    İklim işareti olan: görüşmesinde psikolojik taciz / baskı, aşağılama, ayrımcılık / kayırma, çatışma, rol belirsizliği, iş yükü dağılımında adaletsizlik ya da iletişim sorunu ifadesi geçen kişi sayısı (doğrulanmamış beyan); gizlilik için 3 kişiden küçük vardiyalarda gösterilmez.</p>
                 <p><strong>Bölüm × vardiya</strong> (kişi sayısı):</p>
                 ${rTablo(["Bölüm", ...sutunlar, "Toplam"], [...caprazSatir.map((r) => r.map((h, i) => (i && !h ? "" : h))), caprazToplam])}
                 <p><strong>Vardiya karşılaştırması</strong>:</p>
-                ${rTablo(["Vardiya", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Zamanın en büyük payı", "Yüksek İSG riski (kişi)", "Fazla mesai (saat/ay)", "İklim işareti"], vardiyaSatir)}`]] : []),
+                ${rTablo(["Vardiya", "Kişi", "Memnuniyet", "Personel sıkıntısı belirten", "Zamanın en büyük payı", "İSG riskini yüksek gören", "Fazla mesai (saat/ay)", "İklim işareti olan"], vardiyaSatir)}`]] : []),
             ["Zaman dağılımı, görev profili ve verimlilik", `<p>Görev süreleri çalışan beyanıdır; aynı anda yürüyen işler ayrı yazıldığından beyan toplamları kapasite ölçüsü olarak
                     yorumlanmamıştır. Her görevin kişinin zamanındaki payı esas alınmıştır (görev süresi / kişinin tüm görevlerinin süresi; kişi başı toplam %100).
                     Tüm görüşmelerde zamanın iş türlerine dağılımı:</p>
@@ -4102,7 +4105,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 ${rTablo(["Kategori", "Görüşme"], v.iklimKat)}`],
             ["İş memnuniyeti", `<p>Ortalama ${virgul(v.memnuniyet)} / 5. Dağılım (1: memnun değil, 5: çok memnun):</p>
                 ${rTablo(["Puan", "Kişi"], cubukSatir(e.memnuniyet, e.memnuniyet.reduce((t, [, s]) => t + s, 0)))}`],
-            ["Çalışanların öneri ve engel temaları", rTablo(["Tema", "Kişi"], cubukSatir(v.oneriListe.slice(0, 12), v.n))],
+            ["Çalışanların önerileri", `<p class="admin-not">5.10 (kurum faaliyetleri için öneriler) ve 5.11 (performansı artırma önerileri); temadan söz eden kişi sayısı.</p>
+                ${rTablo(["Tema", "Kişi"], cubukSatir(v.oneriListe.slice(0, 12), v.n), "Öneri cevabı yok.")}`],
+            ["İyileştirmenin önündeki engeller", `<p class="admin-not">5.12 (faaliyetlerin iyileştirilmesini zorlaştıran engeller); temadan söz eden kişi sayısı.</p>
+                ${rTablo(["Tema", "Kişi"], cubukSatir(v.engelListe.slice(0, 12), v.n), "Engel cevabı yok.")}`],
             ["Bölüm profilleri", profiller],
             ["Yöntem ve sınırlılıklar", `<ul>
                 <li>Veriler yarı yapılandırılmış iş analizi görüşmelerinden alınmıştır; serbest metin cevaplar anahtar kelimeyle sınıflandırılmıştır.</li>
@@ -4321,14 +4327,14 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                     aksiyon.slice(i, i + 6).map((a) => [{ t: a[0], b: true, renk: ONCELIK_RENK[a[0]] }, { t: a[1], b: true }, kisa(a[2], 320), a[3]]), [1.0, 1.8, 6.6, 2.2], { sz: 12 }), !i);
         }
         if (siralanan.length) {
-            ekle("Öncelikli bölüm ve alt bölümler", "Bileşik gösterge (0–100): personel sıkıntısı, İSG riski, iklim işareti, memnuniyet, iyileştirme talebi", (s) => {
+            ekle("Öncelikli bölüm ve alt bölümler", "Öncelik puanı (0–100) = beş oranın ortalaması × 100: personel sıkıntısı, yüksek İSG riski, iklim işareti, memnuniyet düşüklüğü, iyileştirme talebi", (s) => {
                 s.cubuk(0.6, 1.95, 12.1, siralanan.slice(0, 10).map((o) => [`${o.b} (${o.n})`, Math.round(o.skor), String(Math.round(o.skor))]), { satirH: Math.min(0.55, 4.4 / Math.min(10, siralanan.length)) });
                 if (kucukBolum.length) s.metin(0.6, 6.3, 12.1, 0.5, { t: `3'ten az görüşmeli bölümler gizlilik için sıralanmadı: ${kucukBolum.join(", ")}`, sz: 11, renk: RENK.soluk });
             });
         }
         for (let i = 0; i < bolumSatir.length; i += 10) {
             ekle(i ? "Kadro ve memnuniyet (devam)" : "Kadro ve memnuniyet", "Bölüm satırı bölümün tamamıdır; ↳ alt bölümler · personel sıkıntısı: belirten kişi sayısı · zaman payı: görev payları, kişi başı toplam %100", (s) => s.tablo(0.6, 1.9, 12.13,
-                ["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Zamanın en büyük payı", "En yüksek kaza riski", "Fazla mesai (saat/ay)"],
+                ["Bölüm", "Kişi", "Memnuniyet", "Personel sıkıntısı belirten", "Zamanın en büyük payı", "En yüksek kaza riski", "Fazla mesai (saat/ay)"],
                 bolumSatir.slice(i, i + 10).map((r) => [{ t: r[0], b: true }, r[1], r[2], r[3], r[4], { t: r[5], renk: r[5] === "Yüksek" ? RENK.kirmizi : RENK.koyu, b: r[5] === "Yüksek" }, r[7]]),
                 [2.5, 0.7, 1.2, 1.5, 2.9, 1.7, 1.63], { sz: 12 }), !i);
         }
@@ -4341,8 +4347,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                         ...(son ? [caprazToplam.map((h) => ({ t: h, b: true }))] : [])],
                     [2.4, ...sutunlar.map(() => 1.2), 0.9], { sz: sutunlar.length > 6 ? 11 : 12 }), !i);
             }
-            ekle("Vardiya karşılaştırması", "Personel sıkıntısı: belirten kişi · İklim işareti 3 kişiden küçük vardiyalarda gösterilmez", (s) => s.tablo(0.6, 1.9, 12.13,
-                ["Vardiya", "Kişi", "Memnuniyet", "Personel sıkıntısı", "Zamanın en büyük payı", "Yüksek İSG riski (kişi)", "Fazla mesai (saat/ay)", "İklim işareti"],
+            ekle("Vardiya karşılaştırması", "Personel sıkıntısı belirten: 5.8'e evet diyen / görüşme · İklim işareti olan: taciz, aşağılama, kayırma, çatışma, rol belirsizliği, adaletsizlik ya da iletişim sorunu ifadesi geçen kişi (3 kişiden küçük vardiyada gizli)", (s) => s.tablo(0.6, 2.15, 12.13,
+                ["Vardiya", "Kişi", "Memnuniyet", "Personel sıkıntısı belirten", "Zamanın en büyük payı", "İSG riskini yüksek gören", "Fazla mesai (saat/ay)", "İklim işareti olan"],
                 vardiyaSatir.slice(0, 11).map((r) => [{ t: r[0], b: true }, ...r.slice(1).map((h) => (typeof h === "string" ? yuzdesiz(h) : h))]), [2.3, 0.7, 1.2, 1.5, 2.6, 1.3, 1.4, 1.13], { sz: 12 }));
         }
         ekle("Zamanın dağılımı", "Her görevin kişinin zamanındaki payı (kişi başı toplam %100) · tüm görüşmeler", (s) => {
@@ -4398,8 +4404,10 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             s.kart(9.4, 2.1, 3.33, 1.9, `${virgul(v.memnuniyet)} / 5`, "ortalama memnuniyet");
             s.kart(9.4, 4.25, 3.33, 1.65, String(v.dusukMemnun), "kişi 1-2 puan verdi", RENK.amber);
         });
-        ekle("Çalışanların öneri ve engel temaları", "Temadan söz eden kişi sayısı (5.10–5.12)", (s) =>
+        if (v.oneriListe.length) ekle("Çalışanların önerileri", "Temadan söz eden kişi sayısı · 5.10 kurum faaliyetleri, 5.11 performans önerileri", (s) =>
             s.cubuk(0.6, 1.95, 12.1, v.oneriListe.slice(0, 10), { toplam: v.n, etiketW: 4.4, satirH: 0.47, sz: 13 }));
+        if (v.engelListe.length) ekle("İyileştirmenin önündeki engeller", "Temadan söz eden kişi sayısı · 5.12 iyileştirmeyi zorlaştıran engeller", (s) =>
+            s.cubuk(0.6, 1.95, 12.1, v.engelListe.slice(0, 10), { toplam: v.n, etiketW: 4.4, satirH: 0.47, sz: 13 }));
         ekle("Yöntem ve sınırlılıklar", "", (s) => s.metin(0.7, 1.75, 11.9, 5.0, [
             "Veriler yarı yapılandırılmış iş analizi görüşmelerinden alınmıştır; serbest metin cevaplar anahtar kelimeyle sınıflandırılmıştır.",
             "Görev süreleri çalışan beyanıdır; her görevin kişinin zamanındaki payı (kişi başı toplam %100) esas alınmış, beyan toplamları kapasite ölçüsü olarak yorumlanmamıştır.",

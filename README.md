@@ -156,7 +156,7 @@ doluluğu olarak değil, her görevin kişinin zamanındaki payı olarak yorumla
 başı toplam %100), görev çakışması ve sorumluluk, süreç ve
 belge akışları, yedeklilik / hata / yetki riskleri, kademe bazında işe alım kriterleri,
 eğitim, performans, çalışma koşulları, çalışma iklimi (yalnızca toplu sayılar),
-memnuniyet, öneri temaları, bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
+memnuniyet, öneri temaları ve iyileştirme engelleri (ayrı ayrı), bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
 geçen kayıtlı kişi adları maskelenir. Filtrelere uyar
 (bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
 Bölüm sayıları ve bölüm tabloları Organizasyon sekmesindeki yapıya göre hesaplanır:
