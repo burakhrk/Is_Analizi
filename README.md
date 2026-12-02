@@ -91,13 +91,16 @@ geri alınabilir ve düzeltilmiş JSON'a yansır.
 yazımları tek standart ada bağlanır (benzer yazımlar öneri olarak gelir); filtreler,
 karşılaştırma ve analizler standart adı kullanır. Sözlük tarayıcıda saklanır, JSON
 olarak indirilip başka bilgisayara yüklenebilir; cevaplar ve Word çıktısı değişmez.
-**İş Yükü** sekmesi kişinin aylık görev süresini 180 saatlik kapasiteyle (haftalık
-45 saat × 4) karşılaştırır. Panel, Word'ün okuyamadığı süreleri ("2 saat", "30-45")
-okur, adet sütunundaki sıklığı kullanır ve tek başına günlük mesaiyi aşan görevde
-süreyi toplam sayar; her düzeltme not olarak listelenir. Diğer analizler varsayılan
-olarak "kapasiteye ölçekli" süreyi kullanır (kişinin görev payları 180 saate
-ölçeklenir); filtre alanındaki "Süre esası" ile düzeltilmiş beyana geçilebilir.
-Word'deki yüzde hesabı değişmez.
+**Zaman Dağılımı** sekmesi görev sürelerini kapasite doluluğu olarak yorumlamaz:
+aynı anda yürüyen işler ayrı yazıldığından beyan toplamları 180 saati aşabilir. Esas
+alınan, her görevin kişinin zamanındaki payıdır (görev süresi / kişinin tüm
+görevlerinin süresi; kişi başı toplam %100). Kişi bazında en çok zaman alan görevler
+ve payları, birim bazında zamanın iş türlerine dağılımı (satır toplamı %100)
+gösterilir. Panel, Word'ün okuyamadığı süreleri ("2 saat", "30-45") okur, adet
+sütunundaki sıklığı kullanır ve tek başına günlük mesaiyi aşan görevde süreyi toplam
+sayar; her düzeltme not olarak listelenir. Saat gereken analizlerde (görev havuzu,
+otomasyon adayları) süre görev payı × kişi başı 180 saattir. Word'deki yüzde hesabı
+değişmez.
 **Görev Tanımı > İşe alım kriterleri** eğitim düzeyi ve alanı, deneyim süresi ve
 sektörü, sertifika ve yetkinlik cevaplarını standart kalemlere çevirir (yetkinlik
 sözlüğü: "etkili iletişim", "güçlü iletişim" → İletişim) ve ünvan ya da kademe
@@ -172,7 +175,7 @@ düzenlenebilir; dosya tarayıcıda, dış kütüphane indirilmeden oluşturulur
 içermez.
 **Çalışma Koşulları** sekmesi olumsuz çalışma koşullarını gösterir: bölüm risk kartı
 (en yüksek iş kazası riski, başlıca ortam koşulları, fiziksel efor, fazla mesai ve nöbet,
-kapasite doluluğu, memnuniyet), şiddet × sıklık risk matrisi ve yüksek riskli çalışanlar,
+memnuniyet), şiddet × sıklık risk matrisi ve yüksek riskli çalışanlar,
 ortam × faktör ve bölüm × faktör tabloları, kişi bazında fazla mesai (aylık saate
 çevrilir) ve nöbet (aylık güne çevrilir) uyarıları, açık uçlu cevaplardan çıkarılan
 önceliklendirilmiş iyileştirme listesi.

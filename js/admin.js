@@ -631,7 +631,7 @@
             const kapasite = AYLIK_KAPASITE_DK;
             if (toplam > kapasite * 1.2) {
                 const enBuyukler = gorevler.map((g, i) => [i, sureler[i] || 0]).sort((a, b) => b[1] - a[1]).slice(0, 2);
-                ekle("Görev", `Aylık görev toplamı ${dk(toplam / 60)} saat; aylık kapasiteyi (${dk(kapasite / 60)} saat) aşıyor, adet veya sıklık fazla sayılmış olabilir (İş Yükü sekmesine bakın). En büyükler: ${enBuyukler.map(([i, d]) =>
+                ekle("Görev", `Aylık görev toplamı ${dk(toplam / 60)} saat; ${dk(kapasite / 60)} saati belirgin aşıyor; adet veya sıklık çift sayılmış olabilir, bu da o görevin payını büyütür. En büyükler: ${enBuyukler.map(([i, d]) =>
                     `${i + 1}. ${String(gorevler[i].gorev || "").slice(0, 35)} (${dk(d / 60)} saat)`).join(" · ")}`);
             }
             const hesapsiz = gorevler.map((g, i) => (yuzdeler[i] == null ? i : -1)).filter((i) => i >= 0);
@@ -860,7 +860,7 @@
     // Analizlerde kullanılan süre: düzeltilmiş beyan ya da kişinin görev paylarının 180 saate ölçeklenmesi
     const SURE_ESASLARI = {
         duzgun: "düzeltilmiş beyan",
-        olcekli: "kapasiteye ölçekli"
+        olcekli: "görev payı × kişi başı 180 saat"
     };
     function gorevAylikDegeri(y, i) {
         const s = y.satirlar[i];
@@ -950,7 +950,7 @@
         const hesapsiz = satirlar.filter((s) => s.aylik == null).length;
         const enBuyuk = Math.max(1, ...gruplar.map((g) => g.aylik));
         $("gorevIcerik").innerHTML = `
-            <p class="admin-not">${satirlar.length} görev · ${gruplar.length} ${durum.gorevGrupla ? "grup (benzerler birleşik)" : "farklı görev"} · toplam aylık ${dk(toplam)} dk (${SURE_ESASLARI[durum.sureEsasi]})${hesapsiz ? ` · ${hesapsiz} görev hesaplanamadı (İş Yükü sekmesine bakın)` : ""}</p>
+            <p class="admin-not">${satirlar.length} görev · ${gruplar.length} ${durum.gorevGrupla ? "grup (benzerler birleşik)" : "farklı görev"} · toplam aylık ${dk(toplam)} dk (${SURE_ESASLARI[durum.sureEsasi]})${hesapsiz ? ` · ${hesapsiz} görev hesaplanamadı (Zaman Dağılımı sekmesine bakın)` : ""}</p>
             <div class="table-wrap admin-tablo-sar"><table class="answer-table admin-tablo">
                 <thead><tr><th>Görev</th><th>Kişi</th><th>Aylık toplam (dk)</th><th title="Görevin, onu yapan kişinin aylık iş yükündeki ortalama payı">Kişi içi pay</th><th>S / A</th><th>Yapanlar</th></tr></thead>
                 <tbody>${gruplar.length ? gruplar.map((g) => `<tr>
@@ -1314,13 +1314,13 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const adlar = sayfaAdlari(["Kişiler", ...tablolar.map((s) => s.etiket.replace(/\([^)]*\)/g, " ").replace(/^[\d.\s]+/, ""))]);
         const sayfalar = [{
             ad: adlar[0],
-            basliklar: ["Personel", "Ünvan", "Bölüm", "Departman", "Görüşmeci", "Vardiya", "Haftalık gün", "Form tarihi", "Durum", "Doluluk (%)", "Görev sayısı", "Aylık iş yükü (dk)", "Düzeltilmiş aylık iş yükü (dk)", "Kapasite doluluğu (%)", "Kaynak dosya",
+            basliklar: ["Personel", "Ünvan", "Bölüm", "Departman", "Görüşmeci", "Vardiya", "Haftalık gün", "Form tarihi", "Durum", "Doluluk (%)", "Görev sayısı", "Aylık iş yükü (dk)", "Düzeltilmiş aylık iş yükü (dk)", "Kaynak dosya",
                 ...duz.map((s) => kisaEtiket(s))],
             satirlar: kisiler.map((k) => {
                 const c = k.cevaplar;
                 return [k.ad, c.unvan_pozisyon, c.bolum, c.departman, c.gorusmeci, c.vardiya, c.haftalik_gun, tarihFormatlaTR(k.form_tarihi), alanDegeri(k, "durum"),
                     k.doluluk, k.gorev, Math.round(gorevYuzdeleri(c.gorevler || [], c.haftalik_gun).toplam),
-                    Math.round(isYuku(k).toplam), isYuku(k).hesaplanan ? Math.round(isYuku(k).oran * 100) : "", k.kaynak,
+                    Math.round(isYuku(k).toplam), k.kaynak,
                     ...duz.map((s) => cevapMetni(s, c[s.id], c))];
             })
         }];
@@ -1657,16 +1657,16 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             return { k, yedekler, kayitli, surekli, aylik, oran: yuk.hesaplanan ? yuk.oran : null, bagli, ayniUnvan: c.ayni_unvan_sayisi, risk, neden };
         });
         const sira = { "Yüksek": 0, "Orta": 1, "Düşük": 2 };
-        satirlar.sort((a, b) => sira[a.risk] - sira[b.risk] || b.aylik - a.aylik);
-        const basliklar = ["Kişi", "Ünvan", "Risk", "Vekâlet eden", "Yedeği panelde", "Sürekli görev", "Kapasite doluluğu", "Bağlı personel", "Aynı ünvanda", "Neden"];
+        satirlar.sort((a, b) => sira[a.risk] - sira[b.risk] || b.surekli - a.surekli);
+        const basliklar = ["Kişi", "Ünvan", "Risk", "Vekâlet eden", "Yedeği panelde", "Sürekli görev", "Bağlı personel", "Aynı ünvanda", "Neden"];
         const tablo = satirlar.map((s) => [kisiHucre(s.k), alanDegeri(s.k, "unvan_pozisyon") || "-",
             etiketHucre(s.risk, s.risk === "Yüksek" ? "kirmizi" : s.risk === "Orta" ? "" : "yesil"),
             s.yedekler.join(" · ") || "-", s.kayitli.length ? kisilerHucre(s.kayitli) : "-",
-            { t: String(s.surekli), h: String(s.surekli), s: "admin-sayi" }, dolulukHucre(s.oran || 0, s.oran != null), { t: String(s.bagli), h: s.bagli ? String(s.bagli) : "-", s: "admin-sayi" },
+            { t: String(s.surekli), h: String(s.surekli), s: "admin-sayi" }, { t: String(s.bagli), h: s.bagli ? String(s.bagli) : "-", s: "admin-sayi" },
             String(s.ayniUnvan ?? "").trim() || "-", s.neden.join(", ") || "-"]);
         const yuksek = satirlar.filter((s) => s.risk === "Yüksek").length;
         return {
-            html: `<p class="admin-not">${yuksek} kişi yüksek riskte. Vekâlet edeni olmayan ve çok sayıda sürekli görevi, yüksek iş yükü, bağlı personeli ya da aynı ünvanda eşi olmayan pozisyonlar "bu kişi yokken iş durur" riskini taşır.</p>
+            html: `<p class="admin-not">${yuksek} kişi yüksek riskte. Vekâlet edeni olmayan ve çok sayıda sürekli görevi, bağlı personeli ya da aynı ünvanda eşi olmayan pozisyonlar "bu kişi yokken iş durur" riskini taşır.</p>
                 ${tabloHtml(basliklar, tablo)}`,
             csv: csvVerisi(basliklar, tablo)
         };
@@ -1877,6 +1877,25 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     ];
     const DIGER_KATEGORI = { id: "diger", ad: "Diğer" };
     const OTOMASYON_KOKLERI = ["isle", "giris", "kayit", "excel", "pdks", "puantaj", "tara", "arsiv", "dosyala", "mail", "ilet", "gonder", "form", "tablo", "liste", "guncelle", "imzalat", "cikti", "aktar", "sisteme", "olustur", "hesapla"];
+
+    // Zamanın iş türlerine dağılımı: her görevin kişinin zamanındaki payı (kişi başı toplam %100), kişiler eşit ağırlıkta.
+    // "Diğer" (bir türe bağlanamayan) dönen listede yoktur.
+    function zamanProfili(ks) {
+        const kategoriler = [...KATEGORILER, DIGER_KATEGORI];
+        const pay = Object.fromEntries(kategoriler.map((x) => [x.id, 0]));
+        let toplam = 0;
+        ks.forEach((k) => {
+            const y = isYuku(k);
+            (k.cevaplar.gorevler || []).forEach((g, i) => {
+                const yz = y.satirlar[i]?.yuzde;
+                if (yz == null || y.satirlar[i]?.aylik == null) return;
+                const kat = gorevKategorileri(String(g.gorev ?? ""));
+                kat.forEach((x) => { pay[x.id] += yz / kat.length; });
+                toplam += yz;
+            });
+        });
+        return kategoriler.map((x) => ({ ad: x.ad, oran: toplam ? pay[x.id] / toplam : 0 })).filter((x) => x.ad !== DIGER_KATEGORI.ad).sort((a, b) => b.oran - a.oran);
+    }
 
     function gorevKategorileri(metin) {
         const n = metinNormal(metin);
@@ -3542,17 +3561,15 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
 
     function kosulOzet(liste) {
         const basliklar = ["Bölüm", "Kişi", "En yüksek iş kazası riski", "Meslek hastalığı riski yüksek", "Başlıca ortam koşulları", "Fiziksel efor (ort. %)", "Fazla mesai (saat/ay)",
-            "Nöbet (gün/ay)", "Kapasite doluluğu (ort.)", "Memnuniyet", "İklim işareti olan", "İyileştirme maddesi"];
+            "Nöbet (gün/ay)", "Memnuniyet", "İklim işareti olan", "İyileştirme maddesi"];
         const tablo = bolumGruplari(liste).map(([b, ks]) => {
             const x = ks.map(kisiKosullari);
             const enYuksek = Math.max(-1, ...x.map((y) => y.kaza ?? -1));
             const fak = new Map();
             x.forEach((y) => y.faktorler.forEach((f) => fak.set(f, (fak.get(f) || 0) + 1)));
-            const yuk = ks.map((k) => isYuku(k)).filter((y) => y.hesaplanan).map((y) => y.oran * 100);
             return [`${b}`, sayiHucresi(ks.length), enYuksek >= 0 ? riskHucre(enYuksek) : "-", sayiHucresi(x.filter((y) => (y.meslek ?? 0) >= 6).length),
                 [...fak.entries()].sort((a, c) => c[1] - a[1]).slice(0, 3).map(([f, n]) => `${f} %${Math.round((n / ks.length) * 100)}`).join(", ") || "-",
                 ondalik(ort(x.map((y) => y.fiziksel)), 0), ondalik(ort(x.map((y) => y.mesai))), ondalik(ort(x.map((y) => y.nobet)), 2),
-                { t: yuk.length ? String(Math.round(ort(yuk))) : "", h: yuk.length ? `%${Math.round(ort(yuk))}` : "-", s: "admin-sayi" },
                 ondalik(ort(ks.map((k) => parseFloat(k.cevaplar.memnuniyet)))), sayiHucresi(ks.filter((k) => iklimIsaretleri(k).kategoriler.length).length),
                 sayiHucresi(x.reduce((t, y) => t + y.maddeler.length, 0))];
         });
@@ -3563,7 +3580,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                         const m = new Map(); hepsi.forEach((y) => y.faktorler.forEach((f) => m.set(f, (m.get(f) || 0) + 1)));
                         return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, n]) => `${esc(f)} (${n})`).join(", ");
                     })()}. Ortalama fazla mesai ayda ${(ort(hepsi.map((y) => y.mesai)) ?? 0).toFixed(1).replace(".", ",")} saat.</div>
-                <p class="admin-not">Risk skoru = şiddet × sıklık (Düşük 1, Orta 2, Yüksek 3): 6–9 yüksek, 3–4 orta. Kapasite doluluğu düzeltilmiş beyana göredir (İş Yükü sekmesi).
+                <p class="admin-not">Risk skoru = şiddet × sıklık (Düşük 1, Orta 2, Yüksek 3): 6–9 yüksek, 3–4 orta.
                     İklim işaretleri Çalışma İklimi sekmesindendir. Fazla mesai ve nöbet serbest metinden okunur; okunamayan cevaplar ortalamaya girmez.</p>
                 ${tabloHtml(basliklar, tablo)}`,
             csv: csvVerisi(basliklar, tablo)
@@ -3623,24 +3640,23 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     function kosulSure(liste) {
-        const satirlar = siraliKisiler(liste).map((k) => ({ k, x: kisiKosullari(k), y: isYuku(k) }));
-        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Haftalık gün", "Fazla mesai (cevap)", "Fazla mesai (saat/ay)", "Nöbet (cevap)", "Nöbet (gün/ay)", "Fiziksel efor", "Kapasite doluluğu", "Uyarı"];
-        const tablo = satirlar.map(({ k, x, y }) => {
+        const satirlar = siraliKisiler(liste).map((k) => ({ k, x: kisiKosullari(k) }));
+        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Haftalık gün", "Fazla mesai (cevap)", "Fazla mesai (saat/ay)", "Nöbet (cevap)", "Nöbet (gün/ay)", "Fiziksel efor", "Uyarı"];
+        const tablo = satirlar.map(({ k, x }) => {
             const uyari = [];
             if ((x.mesai ?? 0) >= 20) uyari.push("fazla mesai yüksek");
             if (x.altiGun && (x.nobet ?? 0) >= 1) uyari.push("6 gün + ayda 1+ nöbet");
             if ((x.fiziksel ?? 0) >= 70 && (x.kaza ?? 0) >= 4) uyari.push("yüksek fiziksel efor ve kaza riski");
-            if (y.hesaplanan && y.oran > 1.5) uyari.push("iş yükü beyanı kapasiteyi aşıyor");
             return [kisiHucre(k), alanDegeri(k, "unvan_pozisyon") || "-", alanDegeri(k, "bolum") || "-", String(k.cevaplar.haftalik_gun ?? "").trim() || "-",
                 metinKisalt(String(k.cevaplar.fazla_mesai ?? "").trim() || "-", 40), ondalik(x.mesai), metinKisalt(String(k.cevaplar.nobet ?? "").trim() || "-", 40), ondalik(x.nobet, 2),
-                x.fiziksel == null ? "-" : `%${x.fiziksel}`, y.hesaplanan ? dolulukHucre(y.oran) : "-",
+                x.fiziksel == null ? "-" : `%${x.fiziksel}`,
                 uyari.length ? { t: uyari.join(", "), h: uyari.map((u) => etiketHucre(u, "kirmizi").h).join(" ") } : "-"];
-        }).sort((a, b) => (b[10] === "-" ? 0 : 1) - (a[10] === "-" ? 0 : 1));
+        }).sort((a, b) => (b[9] === "-" ? 0 : 1) - (a[9] === "-" ? 0 : 1));
         const mesaiOkunamayan = satirlar.filter(({ k, x }) => varMi(k.cevaplar.fazla_mesai) && x.mesai == null).length;
         return {
             html: `<p class="admin-not">Fazla mesai aylık saate ("Hafta 2 kere 4 saat" = 32, "3 ayda 1, 7,5 saat" = 2,5), nöbet aylık güne ("3 ayda 1" = 0,33) çevrilir.
                     ${mesaiOkunamayan ? `${mesaiOkunamayan} fazla mesai cevabı sayıya çevrilemedi ("Resmi tatil mesaileri" gibi).` : ""} Uyarı: ayda 20+ saat fazla mesai, 6 günlük haftaya ek nöbet,
-                    %70+ fiziksel efor ile orta-yüksek kaza riski, kapasitenin 1,5 katını aşan iş yükü beyanı.</p>
+                    %70+ fiziksel efor ile orta-yüksek kaza riski.</p>
                 ${tabloHtml(basliklar, tablo)}`,
             csv: csvVerisi(basliklar, tablo)
         };
@@ -3816,18 +3832,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             .sort((a, b) => b.kisi - a.kisi);
 
         // Görev profili: departman bazında zamanın kategorilere dağılımı
-        const kategoriler = [...KATEGORILER, DIGER_KATEGORI];
-        const profil = (ks) => {
-            const dk_ = Object.fromEntries(kategoriler.map((x) => [x.id, 0]));
-            let toplam = 0;
-            gorevSatirlari(ks).forEach((s) => {
-                if (s.aylik == null) return;
-                const kat = gorevKategorileri(s.metin);
-                kat.forEach((x) => { dk_[x.id] += s.aylik / kat.length; });
-                toplam += s.aylik;
-            });
-            return kategoriler.map((x) => ({ ad: x.ad, oran: toplam ? dk_[x.id] / toplam : 0 })).filter((x) => x.ad !== DIGER_KATEGORI.ad).sort((a, b) => b.oran - a.oran);
-        };
+        const profil = zamanProfili;
         const departmanlar = new Map();
         liste.forEach((k) => { const d = alanDegeri(k, "departman") || "(departman yok)"; if (!departmanlar.has(d)) departmanlar.set(d, []); departmanlar.get(d).push(k); });
         const gorevProfili = [...departmanlar.entries()].sort((a, b) => b[1].length - a[1].length).map(([d, ks]) => ({ d, n: ks.length, p: profil(ks) }));
@@ -4938,8 +4943,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             const hesapsiz = (c.gorevler || []).map((g, i) => ({ g, s: y.satirlar[i] })).filter(({ g, s }) => varMi(g.gorev) && s && s.aylik == null);
             if (hesapsiz.length) ekle(1, `Görev süre / sıklığı (${hesapsiz.length} görev)`, "iş yükü ve görev payları",
                 `Şu görevlerin süresi (dakika) ve sıklığı nedir: ${hesapsiz.slice(0, 4).map(({ g }) => `"${metinKisalt(String(g.gorev).trim(), 50)}"`).join(", ")}${hesapsiz.length > 4 ? " …" : ""}?`);
-            if (y.hesaplanan && y.oran > 1.5) ekle(1, "Görev süreleri (kapasiteyi aşıyor)", "iş yükü, öncelikli bölümler",
-                `Görevlerin toplamı ayda ${dk(y.toplam / 60)} saat çıkıyor (kapasite 180). Süreler işlem başı mı, günlük toplam mı? Aynı anda yapılan işler var mı?`);
+            if (y.hesaplanan && y.oran > 1.5) ekle(2, "Görev süreleri (çift sayım şüphesi)", "görev payları",
+                `Görevlerin toplamı ayda ${dk(y.toplam / 60)} saat çıkıyor. Süreler işlem başı mı, günlük toplam mı? Aynı anda yapılan işler var mı? (Çift sayılan görevin payı büyük görünür.)`);
         }
         if (bos("rol_amaci")) ekle(1, "Görevin amacı", "görev tanımı", "Görevinizin genel amacını bir iki cümleyle anlatır mısınız?");
 
@@ -5054,54 +5059,31 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         s: "admin-sayi"
     });
 
-    function yukDurumu(y) {
-        if (!y.hesaplanan) return ["Görev verisi yok", ""];
-        if (y.oran > 1.5) return ["Aşırı", "kirmizi"];
-        if (y.oran > 1.1) return ["Yüksek", ""];
-        if (y.oran < 0.6) return ["Düşük", ""];
-        return ["Olağan", "yesil"];
-    }
-
-    // Kapasite doluluğu çubuğu: %100 çizgisi işaretli, %300'ün üstü taşar
-    function dolulukHucre(oran, varMi = true) {
-        if (!varMi) return { t: "", h: "-", s: "admin-sayi" };
-        const yuzde = Math.round(oran * 100);
-        return {
-            t: String(yuzde),
-            h: `<span class="admin-doluluk-sar" title="Kapasitenin %${yuzde}'i"><span class="admin-doluluk"><span class="admin-doluluk-bar${oran > 1.1 ? " asiri" : ""}" style="width:${Math.min(oran, 3) / 3 * 100}%"></span>
-                <span class="admin-doluluk-cizgi" style="left:${100 / 3}%"></span></span><span class="admin-sayi">%${yuzde}</span></span>`,
-            s: "admin-doluluk-hucre"
-        };
-    }
-
-    const YUK_ACIKLAMA = `Kapasite ayda 180 saattir (haftalık 45 saat × 4 hafta; 6 günlük haftada günde 7,5, 5 günlükte 9 saat).
-        "Ham beyan" Word'deki yüzdelerin dayandığı hesaptır. "Düzeltilmiş" hesapta panel, okunamayan süreleri ("2 saat", "30-45") okur,
-        adet sütununa yazılmış sıklığı kullanır ve tek başına günlük mesaiyi aşan görevde süreyi toplam sayar (adet çarpılmaz), yine aşıyorsa bir mesaiyle sınırlar.
-        Kayıtlar ve Word çıktısı değişmez.`;
+    const YUK_ACIKLAMA = `Görev süreleri çalışan beyanıdır; aynı anda yürüyen işler ayrı yazıldığından toplamlar kapasite doluluğu olarak yorumlanmaz.
+        Esas alınan, her görevin kişinin zamanındaki payıdır: görev süresi / kişinin tüm görevlerinin süresi (kişi başı toplam %100).
+        Panel, Word hesabının okuyamadığı süreleri ("2 saat", "30-45") okur, adet sütununa yazılmış sıklığı kullanır ve tek başına günlük mesaiyi
+        aşan görevde süreyi toplam sayar; kayıtlar ve Word çıktısı değişmez.`;
 
     function yukKisiAnalizi(liste) {
-        const satirlar = liste.map((k) => ({ k, y: isYuku(k) }))
-            .sort((a, b) => (b.y.hesaplanan ? b.y.oran : -1) - (a.y.hesaplanan ? a.y.oran : -1));
-        const sayac = {};
-        satirlar.forEach((s) => { const d = yukDurumu(s.y)[0]; sayac[d] = (sayac[d] || 0) + 1; });
-        const oranlar = satirlar.filter((s) => s.y.hesaplanan).map((s) => s.y.oran).sort((a, b) => a - b);
-        const medyan = oranlar.length ? oranlar[Math.floor(oranlar.length / 2)] : null;
-        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Görev (hesaplanan / toplam)", "Ham beyan (saat/ay)", "Düzeltilmiş (saat/ay)", "Kapasite doluluğu", "Durum", "Panelde düzeltilen görev", "Hesaplanamayan görev"];
+        const satirlar = siraliKisiler(liste).map((k) => ({ k, y: isYuku(k) }));
+        const payli = satirlar.filter((s) => s.y.hesaplanan);
+        const basliklar = ["Kişi", "Ünvan", "Bölüm", "Görev (hesaplanan / toplam)", "En çok zaman alan görevler (pay)", "En büyük pay", "Sürekli görev", "Panelde düzeltilen görev", "Hesaplanamayan görev"];
         const tablo = satirlar.map(({ k, y }) => {
-            const [durumAdi, tur] = yukDurumu(y);
+            const gorevler = (k.cevaplar.gorevler || []).map((g, i) => ({ g, yz: y.satirlar[i]?.aylik == null ? null : y.satirlar[i]?.yuzde }))
+                .filter((x) => x.yz != null).sort((a, b) => b.yz - a.yz);
+            const enBuyuk = gorevler[0]?.yz;
             return [kisiHucre(k), alanDegeri(k, "unvan_pozisyon") || "-", alanDegeri(k, "bolum") || "-",
                 { t: `${y.hesaplanan}/${y.satirlar.length}`, h: `${y.hesaplanan}/${y.satirlar.length}`, s: "admin-sayi" },
-                saatHucre(y.hamToplam), saatHucre(y.toplam), dolulukHucre(y.oran, y.hesaplanan > 0), etiketHucre(durumAdi, tur),
+                gorevler.length ? gorevler.slice(0, 3).map((x) => `${metinKisalt(String(x.g.gorev ?? "").trim() || "(görev adı yok)", 60)} %${Math.round(x.yz)}`).join(" · ") : "-",
+                { t: enBuyuk == null ? "" : String(Math.round(enBuyuk)), h: enBuyuk == null ? "-" : `%${Math.round(enBuyuk)}`, s: "admin-sayi" },
+                { t: String((k.cevaplar.gorevler || []).filter((g) => g.sa === "S").length), h: String((k.cevaplar.gorevler || []).filter((g) => g.sa === "S").length), s: "admin-sayi" },
                 { t: String(y.duzeltilen), h: y.duzeltilen ? String(y.duzeltilen) : "-", s: "admin-sayi" },
                 { t: String(y.hesapsiz), h: y.hesapsiz ? String(y.hesapsiz) : "-", s: "admin-sayi" }];
         });
-        const ozet = ["Aşırı", "Yüksek", "Olağan", "Düşük", "Görev verisi yok"].filter((d) => sayac[d]).map((d) => `${d}: <strong>${sayac[d]}</strong>`).join(" · ");
+        const hesapsizKisi = satirlar.filter((s) => s.y.hesapsiz).length;
         return {
-            html: `<div class="admin-vurgu-kutu">${ozet}${medyan != null ? ` · ortanca doluluk <strong>%${Math.round(medyan * 100)}</strong>` : ""}</div>
-                <p class="admin-not">${YUK_ACIKLAMA} "Aşırı" (%150 üstü) çoğunlukla çift sayım, aynı anda yürüyen işlerin ayrı ayrı sayılması ya da yanlış birimdir;
-                "Düşük" (%60 altı) eksik görev yazıldığını gösterebilir. Bu yüzden diğer analizler varsayılan olarak "kapasiteye ölçekli" süreyi kullanır:
-                her kişinin görev payları 180 saate ölçeklenir, böylece fazla beyan eden kişiler sonuçları büyütmez.
-                Bir kişiyi düzeltmek için adına tıklayıp <strong>Düzenle</strong>'yi kullanın.</p>
+            html: `<div class="admin-vurgu-kutu"><strong>${payli.length}</strong> / ${satirlar.length} kişide görev payları hesaplandı${hesapsizKisi ? ` · <strong>${hesapsizKisi}</strong> kişide süresi okunamayan görev var (paylara girmez)` : ""}.</div>
+                <p class="admin-not">${YUK_ACIKLAMA} Süresi okunamayan görevi düzeltmek için kişinin adına tıklayıp <strong>Düzenle</strong>'yi kullanın.</p>
                 ${tabloHtml(basliklar, tablo)}`,
             csv: csvVerisi(basliklar, tablo)
         };
@@ -5135,6 +5117,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     function yukBirimAnalizi(liste) {
+        const turler = [...KATEGORILER].map((x) => x.ad);
         const tablo = (alan) => {
             const gruplar = new Map();
             liste.forEach((k) => {
@@ -5142,25 +5125,23 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 if (!gruplar.has(ad)) gruplar.set(ad, []);
                 gruplar.get(ad).push(k);
             });
-            return [...gruplar.entries()].map(([ad, kisiler]) => {
+            return [...gruplar.entries()].sort((a, b) => b[1].length - a[1].length || karsilastir(a[0], b[0])).map(([ad, kisiler]) => {
                 const verili = kisiler.filter((k) => isYuku(k).hesaplanan);
-                const toplam = verili.reduce((t, k) => t + isYuku(k).toplam, 0);
-                const kapasite = verili.length * AYLIK_KAPASITE_DK;
-                return { ad, kisi: kisiler.length, verili: verili.length, toplam, kapasite };
-            }).sort((a, b) => b.kisi - a.kisi || karsilastir(a.ad, b.ad));
+                const p = zamanProfili(verili);
+                const sinifli = p.reduce((t, x) => t + x.oran, 0);
+                const hucre = (oran) => ({ t: verili.length ? String(Math.round(oran * 100)) : "", h: verili.length && oran >= 0.005 ? `%${Math.round(oran * 100)}` : "-", s: "admin-sayi" });
+                return [ad, { t: String(kisiler.length), h: String(kisiler.length), s: "admin-sayi" }, { t: String(verili.length), h: String(verili.length), s: "admin-sayi" },
+                    ...turler.map((t) => hucre(p.find((x) => x.ad === t)?.oran || 0)), hucre(verili.length ? Math.max(0, 1 - sinifli) : 0)];
+            });
         };
-        const basliklar = ["Birim", "Kişi", "Görev verisi olan", "Düzeltilmiş toplam (saat/ay)", "Kapasite (saat/ay)", "Doluluk", "Beyana göre kişi karşılığı"];
-        const satir = (r) => [r.ad, { t: String(r.kisi), h: String(r.kisi), s: "admin-sayi" }, { t: String(r.verili), h: String(r.verili), s: "admin-sayi" },
-            saatHucre(r.toplam), saatHucre(r.kapasite), dolulukHucre(r.kapasite ? r.toplam / r.kapasite : 0, r.kapasite > 0),
-            { t: (r.toplam / AYLIK_KAPASITE_DK).toFixed(1), h: (r.toplam / AYLIK_KAPASITE_DK).toFixed(1).replace(".", ","), s: "admin-sayi" }];
-        const bolum = tablo("bolum").map(satir);
+        const basliklar = ["Birim", "Kişi", "Görev verisi olan", ...turler, "Diğer"];
+        const bolum = tablo("bolum");
         return {
-            html: `<p class="admin-not">Birimdeki görüşülen kişilerin düzeltilmiş beyanı toplanır ve kişi başı 180 saatlik kapasiteyle karşılaştırılır.
-                "Beyana göre kişi karşılığı", beyan edilen işin kaç tam zamanlı kişiye denk geldiğidir; norm kadro için ön göstergedir, beyanların doğruluğuna bağlıdır
-                ve birimde görüşülmeyen kişileri kapsamaz.</p>
+            html: `<p class="admin-not">Birimdeki kişilerin zamanının iş türlerine dağılımı: her görevin kişinin zamanındaki payı esas alınır (kişi başı toplam %100), kişiler eşit ağırlıktadır;
+                satır toplamı %100'dür. İş türü görev metnindeki anahtar kelimelere göre belirlenir; bir türe bağlanamayan görevler "Diğer"dedir.</p>
                 ${altBaslik("Bölüm")}${tabloHtml(basliklar, bolum)}
-                ${altBaslik("Departman")}${tabloHtml(basliklar, tablo("departman").map(satir))}
-                ${altBaslik("Ünvan")}${tabloHtml(basliklar, tablo("unvan_pozisyon").map(satir))}`,
+                ${altBaslik("Departman")}${tabloHtml(basliklar, tablo("departman"))}
+                ${altBaslik("Ünvan")}${tabloHtml(basliklar, tablo("unvan_pozisyon"))}`,
             csv: csvVerisi(basliklar, bolum)
         };
     }
@@ -5570,8 +5551,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     }
 
     const ANALIZLER = {
-        yuk: [{ id: "kisi", ad: "Kişi bazında", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
-            { id: "birim", ad: "Birim özeti", fn: yukBirimAnalizi }],
+        yuk: [{ id: "kisi", ad: "Kişi bazında görev payları", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
+            { id: "birim", ad: "Birim özeti (zaman dağılımı)", fn: yukBirimAnalizi }],
         surec: [{ id: "akis", ad: "Bilgi akışı", fn: akisAnalizi }, { id: "tekrar", ad: "İş tekrarı", fn: tekrarAnalizi }, { id: "onay", ad: "Onay zinciri", fn: onayAnalizi }],
         risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi },
             { id: "netlik", ad: "Görev çakışması ve sorumluluk", fn: netlikAnalizi }],
@@ -6258,7 +6239,6 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         ciz();
     });
     $("grupAlan").addEventListener("change", () => ciz());
-    $("sureEsasi").addEventListener("change", (e) => { durum.sureEsasi = e.target.value; ciz(); });
 
     $("gorevCsvBtn").addEventListener("click", () => {
         const { gruplar } = gorevHavuzuVerisi(filtreliKayitlar());
