@@ -55,7 +55,12 @@ değiştirmeden kişinin ya da görüşülmemiş bir amirin amiri değiştirilir
 (ortak / dönüşümlü) amir tanımlanır, kişi en üste alınır ya da bir amir adı kayıtlı kişiyle
 eşlenir; düzeltmeler Ad Eşleme sözlüğüyle saklanır ve yedeklenir), Süreç
 (birimler arası belge akışı, iş tekrarı, onay zinciri), Risk (yedeklilik, hata
-ve kontrol boşluğu, yetki uyumu), Verimlilik (otomasyon potansiyeli, görev
+ve kontrol boşluğu, yetki uyumu; **görev çakışması ve sorumluluk**: irsaliye, etiket,
+tır yükleme, sayım, KKD dağıtımı gibi destek işlerinden en az iki ünvan ve iki bölüm / alt
+bölümde yürütülenler, işi "tanımım dışında" görenler ve çalışanların önerdiği sahip; sahibi
+belirtilmemiş ya da kontrol edeni olmayan işler; iş tanımı dışında yapılan işler (10),
+yapılmaması gereken işler (5.1) ve amiri dışında en az 3 kişiden talimat alanlar; aynı
+bulgular yönetim raporunda ve sunumda ayrı bölüm olarak yer alır), Verimlilik (otomasyon potansiyeli, görev
 profili, sistem matrisi), Görev Tanımı (kişi ya da ünvan bazında taslak; Word
 .doc ve yazdır, ayrıca yetkinlik ve eğitim ihtiyacı) ve Veri Kalitesi (boş
 sorular, hesaplanamayan görevler, eksik bilgiler). Görev sınıflandırması ve

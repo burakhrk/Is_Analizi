@@ -1751,6 +1751,120 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         };
     }
 
+    // ---- 6b) görev çakışması, sorumluluk netliği ve yetki dışı işler ----
+    // Birden çok birimde yürütülebilen destek işleri. Kökler Türkçe karaktersiz, kelime başıyla eşleşir.
+    // Görev tablosu (2.1), iş tanımı dışındaki işler (10) ve yapılmaması gereken işler (5.1) taranır.
+    const ORTAK_ISLER = [
+        { ad: "İrsaliye kesimi ve takibi", kokler: ["irsaliye"] },
+        { ad: "Etiket basımı ve hazırlığı", kokler: ["etiket"] },
+        { ad: "Tır / araç yükleme ve indirme", kokler: ["tir yuk", "tir indir", "tira yuk", "yukleme", "indirme"] },
+        { ad: "Depo / stok sayımı", kokler: ["sayim"] },
+        { ad: "Kıyafet, çizme ve KKD dağıtımı", kokler: ["kiyafet", "cizme", "eldiven", "kkd"] },
+        { ad: "İlk yardım ve sağlık takibi", kokler: ["ilk yardim", "ilkyardim", "pansuman", "yara band", "tansiyon", "saglik tarama"] },
+        { ad: "İSG süreçleri", kokler: ["isg", "tatbikat", "yangin"] },
+        { ad: "Personel izin ve devamsızlık takibi", kokler: ["izin kag", "izin belge", "izin takip", "izin form", "izinleri", "devamsiz"] },
+        { ad: "İş kazası / disiplin tutanakları", kokler: ["kazasi tutana", "kaza tutana", "devamsizlik tutana", "uyari tutana", "olay tutana", "savunma"] },
+        { ad: "Temizlik takibi ve kontrolü", kokler: ["temizlik takib", "temizlik kontrol", "temizligin takib", "temizligin kontrol", "temizlik denet", "pazar temizli", "temizlik organiz", "temizliginin organiz"] },
+        { ad: "Strafor açma ve temini", kokler: ["strafor"] },
+        { ad: "Arıza bildirimi ve müdahalesi", kokler: ["ariza"] },
+        { ad: "Forklift kullanımı", kokler: ["forklift"] },
+        { ad: "Mühür işlemleri", kokler: ["muhur"] },
+        { ad: "Barkodlama", kokler: ["barkod"] },
+        { ad: "Başka bir amirin / alanın yerine bakma", kokler: ["yerine bak", "vardiyaya bak", "alana bak", "vardiya amirlig"] }
+    ];
+    const TANIMSIZ_IFADE = /tanim\w* (yok|bilmiyor)|ne oldugunu bilmiyor/;
+    const kadroVar = (m) => /\p{L}{3}/u.test(String(m ?? ""));
+
+    function isParcalari(k) {
+        const c = k.cevaplar, p = [];
+        (c.gorevler || []).forEach((g) => { if (varMi(g.gorev)) p.push({ kaynak: "gorev", metin: String(g.gorev).trim() }); });
+        String(c.harici_isler ?? "").split(/\n|;/).map((x) => x.trim())
+            .filter((x) => varMi(x) && x.length > 3 && !TANIMSIZ_IFADE.test(metinNormal(x)))
+            .forEach((m) => p.push({ kaynak: "harici", metin: m }));
+        tabloSatirlari(c, "yapilmamasi", "is").forEach((r) => p.push({ kaynak: "yapilmamasi", metin: String(r.is).trim(), kadro: String(r.kadro ?? "").trim(), neden: String(r.neden ?? "").trim() }));
+        return p;
+    }
+
+    // Ortak hesap: panel görünümü, yönetim raporu ve sunum aynı sonucu kullanır
+    function gorevNetligi(liste) {
+        const birim = kisiBirimleri(liste);
+        const parcalar = new Map(liste.map((k) => [k.id, isParcalari(k)]));
+        const isler = ORTAK_ISLER.map((t) => {
+            const uyeler = [];
+            liste.forEach((k) => parcalar.get(k.id).forEach((x) => { if (iceriyor(metinNormal(x.metin), t.kokler).length) uyeler.push({ k, ...x }); }));
+            const kisiler = tekilKisiler(uyeler.map((u) => u.k));
+            const birimler = new Map();
+            kisiler.forEach((k) => { const b = birim.get(k.id); if (!birimler.has(b.ana)) birimler.set(b.ana, new Set()); if (b.alt) birimler.get(b.ana).add(b.alt); });
+            return {
+                ad: t.ad, uyeler, kisiler,
+                unvan: new Set(kisiler.map((k) => grupDegeri(k, "unvan_pozisyon") || "-")).size,
+                birimSayisi: new Set(kisiler.map((k) => birim.get(k.id).alt || birim.get(k.id).ana)).size,
+                bolumler: [...birimler.entries()].sort((a, b) => karsilastir(a[0], b[0])).map(([a, alt]) => (alt.size ? `${a} (${[...alt].sort(karsilastir).join(", ")})` : a)),
+                disari: tekilKisiler(uyeler.filter((u) => u.kaynak !== "gorev").map((u) => u.k)),
+                // Önerilen sahip: kadro adı gibi kısa cevaplar (uzun açıklamalar alınmaz)
+                kadrolar: enSik(uyeler.filter((u) => u.kaynak === "yapilmamasi" && kadroVar(u.kadro) && u.kadro.length <= 40).map((u) => u.kadro))
+            };
+        // Çakışma: en az iki kişi, iki farklı ünvan ve iki farklı bölüm / alt bölüm
+        }).filter((x) => x.kisiler.length >= 2 && x.unvan >= 2 && x.birimSayisi >= 2)
+            .sort((a, b) => b.birimSayisi - a.birimSayisi || b.kisiler.length - a.kisiler.length || karsilastir(a.ad, b.ad));
+        const tartismali = isler.filter((x) => x.disari.length);
+        const harici = liste.filter((k) => parcalar.get(k.id).some((x) => x.kaynak === "harici"));
+        const hariciMadde = liste.flatMap((k) => parcalar.get(k.id).filter((x) => x.kaynak === "harici").map((x) => ({ k, ...x })));
+        const yapilmamasi = liste.flatMap((k) => parcalar.get(k.id).filter((x) => x.kaynak === "yapilmamasi").map((x) => ({ k, ...x })));
+        const sahipsiz = yapilmamasi.filter((x) => !kadroVar(x.kadro));
+        const tanimsiz = liste.filter((k) => TANIMSIZ_IFADE.test(metinNormal(Object.values(k.cevaplar).filter((x) => typeof x === "string").join(" "))));
+        const talimat = liste.map((k) => ({ k, kaynak: (k.cevaplar.diger_iletisim || []).filter((r) => varMi(r.kisi) || varMi(r.pozisyon)) }))
+            .filter((x) => x.kaynak.length >= 3).sort((a, b) => b.kaynak.length - a.kaynak.length);
+        const yetkiIsteyen = liste.filter((k) => varMi(k.cevaplar.gereken_yetkiler));
+        const kontrolsuz = liste.flatMap((k) => (k.cevaplar.kontrol_tablosu || []).filter((r) => (varMi(r.is) || varMi(r.amac))
+            && !["kontrol", "paraf", "imza", "makam"].some((x) => (Array.isArray(r[x]) ? r[x].length : varMi(r[x])))).map((r) => ({ k, is: String(r.is ?? r.amac ?? "").trim() })));
+        // Tanımı dışında yapılan işlerin konuları (10 ve 5.1)
+        const disKonu = ORTAK_ISLER.map((t) => [t.ad, tekilKisiler([...hariciMadde, ...yapilmamasi].filter((x) => iceriyor(metinNormal(x.metin), t.kokler).length).map((x) => x.k)).length])
+            .filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+        const bolumSatir = anaBolumGruplari(liste).map(([b, ks]) => {
+            const ids = new Set(ks.map((k) => k.id));
+            return [b, ks.length, harici.filter((k) => ids.has(k.id)).length, yapilmamasi.filter((x) => ids.has(x.k.id)).length,
+                talimat.filter((x) => ids.has(x.k.id)).length, yetkiIsteyen.filter((k) => ids.has(k.id)).length];
+        });
+        return { isler, tartismali, harici, hariciMadde, yapilmamasi, sahipsiz, tanimsiz, talimat, yetkiIsteyen, kontrolsuz, disKonu, bolumSatir, birim };
+    }
+
+    function netlikAnalizi(liste) {
+        const nt = gorevNetligi(liste);
+        const sayi = (n) => ({ t: String(n), h: n ? String(n) : "-", s: "admin-sayi" });
+        const basliklar = ["İş", "Kişi", "Ünvan", "Bölüm (alt bölüm)", "Tanımı dışında yaptığını belirten", "Çalışanların önerdiği sahip", "Yapanlar", "Örnek ifadeler"];
+        const tablo = nt.isler.map((x) => [{ t: x.ad, h: `<strong>${esc(x.ad)}</strong>` }, sayi(x.kisiler.length), sayi(x.unvan), x.bolumler.join(", "),
+            x.disari.length ? kisilerHucre(x.disari) : "-", x.kadrolar.slice(0, 3).join(" / ") || "-", kisilerHucre(x.kisiler),
+            [...new Set(x.uyeler.map((u) => metinKisalt(u.metin, 70)))].slice(0, 3).join(" · ")]);
+        const birimAd = (k) => { const b = nt.birim.get(k.id); return b.alt ? `${b.ana} / ${b.alt}` : b.ana; };
+        return {
+            html: `<p class="admin-not">Görev tablosu (2.1), iş tanımı dışındaki işler (10) ve yapılmaması gereken işler (5.1) birlikte taranır. Bir iş, en az iki farklı ünvan
+                    ve iki farklı bölüm / alt bölümde geçiyorsa listelenir. Aynı ünvandaki kişilerin ortak işi çakışma sayılmaz.</p>
+                ${altBaslik("Birden fazla birimde yürütülen işler", `${nt.isler.length} iş · ${nt.tartismali.length} tanesinde yapanlardan biri "tanımım dışında" diyor`)}
+                ${tabloHtml(basliklar, tablo, "Birden fazla bölümde yürütülen ortak iş bulunamadı.")}
+                ${altBaslik("Sorumluluğu net tanımlanmamış işler")}
+                <ul class="admin-liste">
+                    <li>${nt.sahipsiz.length} iş "yapılmaması gereken" olarak yazılmış ama kimin yapması gerektiği belirtilmemiş (5.1).</li>
+                    <li>${nt.kontrolsuz.length} işin kontrol / onay edeni yok (3.6; ayrıntı Süreç > Onay zinciri).</li>
+                    <li>${nt.tanimsiz.length} kişi iş tanımının olmadığını ya da bilmediğini söylüyor${nt.tanimsiz.length ? `: ${nt.tanimsiz.map((k) => kisiHucre(k).h).join(", ")}` : ""}.</li>
+                    <li>${nt.talimat.length} kişi bağlı olduğu amir dışında en az 3 kişiden talimat alıyor (aşağıda).</li>
+                </ul>
+                ${tabloHtml(["Kişi", "Ünvan", "Yapılmaması gereken iş", "Yapılma nedeni"], nt.sahipsiz.map((x) => [kisiHucre(x.k), alanDegeri(x.k, "unvan_pozisyon") || "-", x.metin, x.neden || "-"]),
+                    "Sahibi belirtilmemiş iş yok.")}
+                ${altBaslik("Yetki ve sorumluluk dışında yürütülen işler", `${nt.harici.length} kişi iş tanımı dışında iş yapıyor · ${nt.yapilmamasi.length} yapılmaması gereken iş`)}
+                ${tabloHtml(["Bölüm", "Kişi", "İş tanımı dışında iş yapan", "Yapılmaması gereken iş (madde)", "3+ kişiden talimat alan", "Ek yetki isteyen"],
+                    nt.bolumSatir.map((r) => [{ t: r[0], h: `<strong>${esc(r[0])}</strong>` }, ...r.slice(1).map(sayi)]))}
+                ${nt.disKonu.length ? `<p class="admin-not">Tanımı dışında yapılan işlerde sık geçen konular (kişi): ${esc(nt.disKonu.slice(0, 8).map(([a, n]) => `${a} (${n})`).join(", "))}</p>` : ""}
+                ${tabloHtml(["Kişi", "Ünvan", "Bölüm", "İş tanımı dışında yaptığı iş (10)"], nt.hariciMadde.map((x) => [kisiHucre(x.k), alanDegeri(x.k, "unvan_pozisyon") || "-", birimAd(x.k), x.metin]),
+                    "İş tanımı dışında iş belirten yok.")}
+                ${altBaslik("Amiri dışında çok kişiden talimat alanlar", "en az 3 kişi; komuta birliği zayıf")}
+                ${tabloHtml(["Kişi", "Ünvan", "Bağlı olduğu amir", "Talimat aldığı kişi sayısı", "Pozisyonlar"], nt.talimat.map((x) => [kisiHucre(x.k), alanDegeri(x.k, "unvan_pozisyon") || "-",
+                    String(x.k.cevaplar.ust_amir_ismi ?? "").trim() || "-", sayi(x.kaynak.length), [...new Set(x.kaynak.map((r) => String(r.pozisyon ?? "").trim()).filter(varMi))].join(", ") || "-"]),
+                    "Amiri dışında 3 ya da daha fazla kişiden talimat alan yok.")}`,
+            csv: csvVerisi(basliklar, tablo)
+        };
+    }
+
     // ---- 7, 8) görev sınıflandırma ----
     // Kökler Türkçe karaktersiz ve küçük harf; kelimenin başıyla eşleşir.
     const KATEGORILER = [
@@ -3200,7 +3314,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     // Amir adı alanına unvan yazılmış olabilir ("Vardiya amiri", "Üretim şefleri"): bunlar kişi adı sayılmaz
     const UNVAN_KELIMELERI = new Set(["amir", "amiri", "sef", "sefi", "sefleri", "mudur", "muduru", "muhendis", "muhendisi", "muhendisleri", "formen", "formeni", "sorumlu", "sorumlusu",
         "personel", "personeli", "vardiya", "uretim", "kalite", "bolum", "bolumu", "birim", "birimi", "isci", "departman", "ekip", "grubu", "grup", "hanim", "bey", "ve", "yardimci",
-        "yardimcisi", "uzman", "uzmani", "merkez", "ik", "insan", "kaynaklari", "tum", "hepsi", "fabrika", "genel", "asci", "teknik", "servis", "depo", "sevkiyat", "fileto", "boylama", "donuk"]);
+        "yardimcisi", "uzman", "uzmani", "merkez", "ik", "insan", "kaynaklari", "tum", "hepsi", "fabrika", "genel", "asci", "teknik", "servis", "depo", "sevkiyat", "fileto", "boylama", "donuk",
+        "muhasebe", "finans", "butce", "planlama", "satinalma", "ihracat", "yemekhane", "mutfak", "guvenlik", "bakim", "lojistik", "idari", "isler"]);
     const trDesen = (kelime) => [...kelime].map((h) => ({ a: "[aâ]", c: "[cç]", g: "[gğ]", i: "[iıİI]", o: "[oö]", s: "[sş]", u: "[uüû]" })[h] || h).join("");
 
     let isimOnbellek = { anahtar: null, deger: null };
@@ -3780,6 +3895,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     function raporOzeti(liste) {
         const v = raporVerisi(liste);
         const e = raporEkVerisi(liste, v);
+        const nt = gorevNetligi(liste);
         const filtre = FILTRE_ALANLARI.filter((f) => durum.filtre[f.id]).map((f) => `${f.ad}: ${durum.filtre[f.id]}`);
         const tarih = v.tarihler.length ? `${tarihFormatlaTR(v.tarihler[0])} – ${tarihFormatlaTR(v.tarihler[v.tarihler.length - 1])}` : "-";
         const yuzdeMetin = (o) => `%${Math.round(o * 100)}`;
@@ -3796,10 +3912,17 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             `${e.hatalar.length} olası hatanın ${e.hatalar.filter((h) => h.neden.includes("kurum dışına")).length} tanesi kurum dışına yansıyabiliyor, ${e.hatalar.filter((h) => h.neden.includes("yalnızca kendisi")).length} tanesini yalnızca çalışanın kendisi fark edebiliyor.`,
             `${v.iklim.filter((x) => x.sosyalVar).length} kişi sosyal sorun bildirdi; ${v.iklimYuksek} görüşmede psikolojik taciz ya da aşağılama işareti var.`,
             `${v.yedekRisk} pozisyonda vekâlet eden yok ve iş kritik; ${v.devret} iş başka bir kadroya ait görülüyor; ${e.yetkiIsteyen.length} kişi ek yetki ihtiyacı belirtiyor.`,
+            nt.isler.length ? `${nt.isler.length} iş birden fazla bölümde yürütülüyor (${nt.tartismali.length === nt.isler.length ? "tamamında" : `${nt.tartismali.length} tanesinde`} yapanlardan en az biri işi kendi tanımı dışında görüyor); ${nt.harici.length} kişi iş tanımı dışında iş yaptığını, ${nt.talimat.length} kişi amiri dışında en az 3 kişiden talimat aldığını belirtiyor.` : "",
             v.oneriListe.length ? `Çalışanların en sık öneri ve engel temaları: ${v.oneriListe.slice(0, 3).map(([t, s]) => `${t.toLocaleLowerCase("tr-TR")} (${s} kişi)`).join(", ")}.` : "",
             `Ayda yaklaşık ${dk(v.otomasyonSaat)} saat tekrarlayan veri, evrak ve iletim işi otomasyon adayı.`
         ].filter(Boolean);
         const aksiyon = raporAksiyonlari(v);
+        if (nt.isler.length) aksiyon.push(["Orta", "Görev çakışması", `${nt.isler.length} iş birden fazla bölümde yürütülüyor (en yaygın: ${nt.isler.slice(0, 3).map((x) => `${x.ad.toLocaleLowerCase("tr-TR")}, ${x.birimSayisi} birim`).join("; ")}); her biri için tek sorumlu birim belirlenmeli, diğer birimlerin rolü (destek / bilgi) görev tanımlarına yazılmalı.`, "Üst yönetim, birim yöneticileri"]);
+        if (nt.harici.length || nt.yapilmamasi.length || nt.talimat.length) {
+            const i = aksiyon.findIndex((a) => a[1] === "Görev netliği");
+            if (i >= 0) aksiyon.splice(i, 1);
+            aksiyon.push(["Orta", "Yetki ve sorumluluk", `${nt.harici.length} kişi iş tanımı dışında iş yürütüyor, ${nt.yapilmamasi.length} iş yapan kişi tarafından başka bir kadronun işi sayılıyor, ${nt.talimat.length} kişi amiri dışında en az 3 kişiden talimat alıyor; bu işler gerekli yetkiyle görev tanımına eklenmeli ya da sahibi olan birime devredilmeli, talimat zinciri netleştirilmeli.`, "Birim yöneticileri, İK"]);
+        }
         if (e.kontrolsuz) aksiyon.push(["Orta", "Kontrol ve onay", `${e.kontrolsuz} iş için kontrol / onay eden belirtilmemiş; kontrol noktaları ve sorumluları tanımlanmalı.`, "Birim yöneticileri, Kalite"]);
         const sira = { "Yüksek": 0, "Orta": 1, "Düşük": 2 };
         aksiyon.sort((a, b) => sira[a[0]] - sira[b[0]]);
@@ -3864,12 +3987,12 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
                 x.filter((z) => (z.kaza ?? 0) >= 6 || (z.meslek ?? 0) >= 6).length, virgul(ort(x.map((z) => z.mesai))),
                 n >= 3 ? ks.filter((k) => iklimIsaretleri(k).kategoriler.length).length : "—"];
         });
-        return { v, e, filtre, tarih, yuzdeMetin, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeler, kademeSatir, yukDag, egitimTur, perfKademe,
+        return { v, e, nt, filtre, tarih, yuzdeMetin, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeler, kademeSatir, yukDag, egitimTur, perfKademe,
             vardiyaVar, sutunlar, caprazSatir, caprazToplam, vardiyaSatir };
     }
 
     function yonetimRaporuHtml(liste) {
-        const { v, e, filtre, tarih, yuzdeMetin, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur, perfKademe,
+        const { v, e, nt, filtre, tarih, yuzdeMetin, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur, perfKademe,
             vardiyaVar, sutunlar, caprazSatir, caprazToplam, vardiyaSatir } = raporOzeti(liste);
         const cubukSatir = (dizi, toplam) => { const max = Math.max(1, ...dizi.map(([, s]) => s)); return dizi.map(([ad, s]) => [ad, rCubuk(s / max, `${s} (${yuzde(s, toplam)})`)]); };
 
@@ -3930,6 +4053,24 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             ["Süreç ve iş akışı", `<p>Birimler arasında en çok zaman alan belge akışları (gelen ve giden belgeler; aylık süre):</p>
                 ${rTablo(["Gönderen", "Alan", "Belge", "Aylık saat"], e.akislar.map((a) => [a.kaynak, a.hedef, a.belge, virgul(a.saat)]), "Belge akışı cevabı yok.")}
                 <p>${e.kontrolsuz} iş için kontrol / onay eden belirtilmemiştir (3.6).</p>`],
+            ["Görev çakışması, sorumluluk ve yetki", `<p class="admin-not">Görev tablosu (2.1), iş tanımı dışındaki işler (10) ve yapılmaması gereken işler (5.1) birlikte taranmıştır.
+                    Bir iş en az iki farklı ünvan ve iki farklı bölüm / alt bölümde geçiyorsa "birden fazla birimde yürütülen iş" sayılır; aynı ünvandaki kişilerin ortak işi sayılmaz.</p>
+                <p><strong>Birden fazla birimde yürütülen işler:</strong> ${nt.isler.length} iş; ${nt.tartismali.length === nt.isler.length ? "tamamında" : `${nt.tartismali.length} tanesinde`} yapanlardan en az biri işin kendi tanımı dışında olduğunu belirtiyor.
+                    Her iş için tek sorumlu birim belirlenmeli, diğer birimlerin rolü (destek / bilgi) görev tanımlarında yazılmalıdır.</p>
+                ${rTablo(["İş", "Kişi", "Ünvan", "Bölüm (alt bölüm)", "Tanımı dışında yaptığını belirten (kişi)", "Çalışanların önerdiği sahip"],
+                    nt.isler.map((x) => [x.ad, x.kisiler.length, x.unvan, x.bolumler.join(", "), x.disari.length || "-", x.kadrolar.slice(0, 3).map((m) => metinKisalt(raporGizli(m), 50)).join(" / ") || "-"]),
+                    "Birden fazla bölümde yürütülen ortak iş bulunamadı.")}
+                <p><strong>Sorumluluğu net tanımlanmamış işler:</strong></p>
+                <ul>
+                    <li>${nt.sahipsiz.length} iş "yapılmaması gereken" olarak yazılmış ama kimin yapması gerektiği belirtilmemiş.</li>
+                    <li>${nt.kontrolsuz.length} işin kontrol / onay edeni yok.</li>
+                    <li>${nt.tanimsiz.length} kişi iş tanımının olmadığını ya da bilmediğini söylüyor.</li>
+                    <li>${nt.talimat.length} kişi bağlı olduğu amir dışında en az 3 kişiden talimat alıyor${nt.talimat.length ? ` (en sık ünvanlar: ${esc(enSik(nt.talimat.map((x) => alanDegeri(x.k, "unvan_pozisyon"))).slice(0, 4).join(", "))})` : ""}.</li>
+                </ul>
+                <p><strong>Yetki ve sorumluluk dışında yürütülen işler:</strong> ${nt.harici.length} kişi iş tanımı dışında iş yaptığını belirtiyor; ${nt.yapilmamasi.length} iş,
+                    yapan kişi tarafından yapılmaması gereken iş olarak görülüyor; ${nt.yetkiIsteyen.length} kişi sorumluluğu için ek yetki istiyor. Bölüm bazında kişi sayıları:</p>
+                ${rTablo(["Bölüm", "Kişi", "İş tanımı dışında iş yapan", "Yapılmaması gereken iş (madde)", "3+ kişiden talimat alan", "Ek yetki isteyen"], nt.bolumSatir.map((r) => r.map((h, i) => (i > 1 && !h ? "-" : h))))}
+                ${nt.disKonu.length ? `<p>Tanımı dışında yapılan işlerde sık geçen konular (kişi): ${esc(nt.disKonu.slice(0, 8).map(([a, n]) => `${a} (${n})`).join(", "))}.</p>` : ""}`],
             ["Riskler: yedeklilik, hata ve yetki", `<p><strong>Vekâlet edeni olmayan kritik pozisyonlar</strong> (${v.yedekRisk} kişi):</p>
                 ${rTablo(["Ünvan", "Kişi", "Kritiklik nedeni"], e.kritik.slice(0, 15).map((x) => [x.u, x.kisi, [...x.nedenler].join(", ")]), "Kritik ve yedeksiz pozisyon yok.")}
                 <p><strong>Hata ve kontrol boşlukları:</strong> ${e.hatalar.length} olası hata yazıldı; ${e.hatalar.filter((h) => h.neden.includes("kurum dışına")).length} tanesi kurum dışına yansıyabiliyor,
@@ -4147,7 +4288,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
 
     const yuzdesiz = (m) => String(m ?? "").replace(/\s*\(%\d+(?:[.,]\d+)?\)/g, "");
     function sunumSlaytlari(liste, ctx) {
-        const { v, e, filtre, tarih, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur,
+        const { v, e, nt, filtre, tarih, siralanan, kucukBolum, oz, aksiyon, bolumSatir, kademeSatir, yukDag, egitimTur,
             vardiyaVar, sutunlar, caprazSatir, caprazToplam, vardiyaSatir } = raporOzeti(liste);
         const tanimlar = [];
         const ekle = (baslik, alt, ciz, bolum = true) => tanimlar.push({ baslik, alt, ciz, bolum });
@@ -4203,6 +4344,21 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             s.cubuk(0.6, 2.0, 7.4, yukDag, { toplam: v.yukler.length, satirH: 0.65, sz: 14 });
             s.kart(8.6, 2.0, 4.13, 1.75, `${dk(v.otomasyonSaat)} saat`, "ayda tekrarlayan veri / evrak işi (otomasyon adayı)");
             s.kart(8.6, 4.0, 4.13, 1.75, String(v.yedekRisk), "vekâlet edeni olmayan kritik pozisyon", RENK.amber);
+        });
+        for (let i = 0; i < nt.isler.length; i += 8) {
+            ekle(i ? "Birden fazla birimde yürütülen işler (devam)" : "Birden fazla birimde yürütülen işler",
+                `${nt.isler.length} iş en az iki ünvan ve iki bölüm / alt bölümde yapılıyor · ${nt.tartismali.length} tanesinde yapanlardan biri "tanımım dışında" diyor`, (s) =>
+                s.tablo(0.6, 1.9, 12.13, ["İş", "Kişi", "Bölüm (alt bölüm)", "Tanımı dışında diyen", "Çalışanların önerdiği sahip"],
+                    nt.isler.slice(i, i + 8).map((x) => [{ t: x.ad, b: true }, x.kisiler.length, kisa(x.bolumler.join(", "), 90),
+                        x.disari.length ? { t: String(x.disari.length), b: true, renk: RENK.amber } : "-", kisa(x.kadrolar.slice(0, 2).map(raporGizli).join(" / ") || "-", 60)]),
+                    [3.2, 0.8, 3.6, 1.6, 2.93], { sz: 12 }), !i);
+        }
+        ekle("Sorumluluk ve yetki dışı işler", "Kişi sayıları · iş tanımı dışındaki işler (10), yapılmaması gereken işler (5.1), talimat alınan kişiler", (s) => {
+            const kartlar = [[`${nt.harici.length} / ${v.n}`, "kişi iş tanımı dışında iş yapıyor", RENK.amber], [String(nt.yapilmamasi.length), "iş, yapan tarafından başka kadronun işi sayılıyor", RENK.amber],
+                [`${nt.talimat.length} / ${v.n}`, "kişi amiri dışında 3+ kişiden talimat alıyor", RENK.amber], [String(nt.sahipsiz.length + nt.kontrolsuz.length), "işin sahibi ya da kontrol edeni belirsiz", RENK.kirmizi]];
+            kartlar.forEach(([sayi, etiket, renk], i) => s.kart(0.6 + i * 3.08, 1.9, 2.85, 1.6, sayi, etiket, renk));
+            s.tablo(0.6, 3.8, 12.13, ["Bölüm", "Kişi", "Tanımı dışında iş yapan", "Yapılmaması gereken iş", "3+ kişiden talimat alan", "Ek yetki isteyen"],
+                nt.bolumSatir.slice(0, 7).map((r) => [{ t: r[0], b: true }, ...r.slice(1).map((h, j) => (j && !h ? "-" : h))]), [2.6, 1.0, 2.2, 2.2, 2.2, 1.93], { sz: 12 });
         });
         ekle("İşe alım kriterleri", "Kademe bazında görüşmelerden çıkarılan öneriler", (s) =>
             s.tablo(0.6, 1.9, 12.13, ["Kademe", "Görüşme", "Asgari eğitim", "Deneyim", "Temel yetkinlikler"], kademeSatir.map((r) => [{ t: r[0], b: true }, r[1], r[2], kisa(r[3], 30), kisa(r[4], 80)]), [1.6, 1.0, 1.6, 2.0, 5.9], { sz: 12 }));
@@ -5416,7 +5572,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         yuk: [{ id: "kisi", ad: "Kişi bazında", fn: yukKisiAnalizi }, { id: "gorevler", ad: "Düzeltilen / hesaplanamayan görevler", fn: yukGorevAnalizi },
             { id: "birim", ad: "Birim özeti", fn: yukBirimAnalizi }],
         surec: [{ id: "akis", ad: "Bilgi akışı", fn: akisAnalizi }, { id: "tekrar", ad: "İş tekrarı", fn: tekrarAnalizi }, { id: "onay", ad: "Onay zinciri", fn: onayAnalizi }],
-        risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi }],
+        risk: [{ id: "yedek", ad: "Yedeklilik", fn: yedekAnalizi }, { id: "hata", ad: "Hata ve kontrol boşluğu", fn: hataAnalizi }, { id: "yetki", ad: "Yetki uyumu", fn: yetkiAnalizi },
+            { id: "netlik", ad: "Görev çakışması ve sorumluluk", fn: netlikAnalizi }],
         verim: [{ id: "otomasyon", ad: "Otomasyon potansiyeli", fn: otomasyonAnalizi }, { id: "profil", ad: "Görev profili", fn: profilAnalizi }, { id: "sistem", ad: "Sistem matrisi", fn: sistemAnalizi }],
         tanim: [{ id: "tanim", ad: "Görev tanımı taslağı", fn: tanimAnalizi }, { id: "isealim", ad: "İşe alım kriterleri", fn: iseAlimAnalizi }],
         degerleme: [{ id: "ozet", ad: "Kanıt durumu", fn: degerlemeOzet }, { id: "unvan", ad: "Faktör sinyalleri (ünvan)", fn: degerlemeUnvan },
