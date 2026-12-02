@@ -148,7 +148,9 @@ hizmet önerileri ve koordinasyon sorunları (5.2, 5.3, 5.5); öneri ve engeller
 (16 bölüm, içindekiler ve çubuk grafiklerle): yönetici özeti, öncelik ve önerilen
 sorumluyla aksiyon listesi, öncelikli bölümler (bileşik gösterge; yalnızca en az 3
 görüşmeli bölümler), organizasyon yapısı ve kadro, bölüm × vardiya dağılımı ve vardiya karşılaştırması
-(vardiyalar görüşmede söylendiği gibi, çoğunlukla amir adıyla), iş yükü ve görev profili, süreç ve
+(vardiyalar görüşmede söylendiği gibi, çoğunlukla amir adıyla), zaman dağılımı ve görev profili (görev süreleri kapasite
+doluluğu olarak değil, her görevin kişinin zamanındaki payı olarak yorumlanır; kişi
+başı toplam %100), görev çakışması ve sorumluluk, süreç ve
 belge akışları, yedeklilik / hata / yetki riskleri, kademe bazında işe alım kriterleri,
 eğitim, performans, çalışma koşulları, çalışma iklimi (yalnızca toplu sayılar),
 memnuniyet, öneri temaları, bölüm profilleri ve yöntem / sınırlılıklar; metinlerde
