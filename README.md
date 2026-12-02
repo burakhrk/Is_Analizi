@@ -155,7 +155,7 @@ sorumluyla aksiyon listesi, öncelikli bölümler (öncelik puanı 0–100; tüm
 doluluğu olarak değil, her görevin kişinin zamanındaki payı olarak yorumlanır; kişi
 başı toplam %100), görev çakışması ve sorumluluk, süreç ve
 belge akışları, yedeklilik / hata / yetki riskleri, kademe bazında işe alım kriterleri,
-eğitim, performans, çalışma koşulları, çalışma iklimi (toplu sayılar),
+eğitim, performans, çalışma koşulları, çalışma iklimi (toplu sayılar), sosyal sorunlar (4.6.2: konu, bölüm, adı geçen kişiler ve beyanlar),
 memnuniyet, öneri temaları ve iyileştirme engelleri (ayrı ayrı), bölüm profilleri ve yöntem / sınırlılıklar. Filtrelere uyar
 (bölüm raporu alınabilir); Word (.doc) ya da yazdır / PDF olarak indirilir.
 Bölüm sayıları ve bölüm tabloları Organizasyon sekmesindeki yapıya göre hesaplanır:

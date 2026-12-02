@@ -4468,8 +4468,8 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
             for (let i = 0; i < ss.kayitlar.length; i += 5) {
                 ekle("Sosyal sorunlar: beyanlar" + (i ? " (devam)" : ""), "4.6.2 cevapları (kısaltılmış; tam metin Word raporunda)", (s) =>
                     s.tablo(0.6, 1.9, 12.13, ["Kişi", "Bölüm", "Konu", "4.6.2 cevabı"],
-                        ss.kayitlar.slice(i, i + 5).map((x) => [{ t: x.k.ad, b: true }, x.bolum.alt || x.bolum.ana, kisa(x.konular.join(", "), 60), kisa(x.metin, 260)]),
-                        [2.2, 1.6, 2.4, 5.93], { sz: 11 }), false);
+                        ss.kayitlar.slice(i, i + 5).map((x) => [{ t: x.k.ad, b: true }, x.bolum.alt || x.bolum.ana, kisa(x.konular.join(", "), 100), kisa(x.metin, 300)]),
+                        [1.9, 1.3, 3.0, 5.93], { sz: 11 }), false);
             }
         }
         ekle("İş memnuniyeti", `Ortalama ${virgul(v.memnuniyet)} / 5 · 1: memnun değil, 5: çok memnun`, (s) => {
