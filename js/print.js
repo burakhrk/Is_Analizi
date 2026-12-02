@@ -57,7 +57,33 @@ function printCevapHtml(soru, cevap, cevaplar) {
     return `<p>${printMetni(metin)}</p>`;
 }
 
-function kayitYazdirmaHtml(kayit) {
+// Görev satırlarının açılır detayları (d_*): formda ilgili bölümlere kopyalanır; analiz panelinin PDF'lerinde
+// eksik kalmasın diye görev bazında da yazılır (secenek.gorevDetay)
+const PV_DETAY_GRUPLARI = [
+    ["d_gelen", "Gelen belge / talimat", [["belge", "Belge"], ["bolum", "Geldiği bölüm"], ["islem", "Yapılan işlem"], ["siklik", "Sıklık"], ["sure", "Süre"]]],
+    ["d_giden", "Giden belge / talimat", [["belge", "Belge"], ["yer", "Gönderildiği yer / amaç"], ["siklik", "Sıklık"], ["sure", "Süre"]]],
+    ["d_girdi24", "Girdi (2.4)", [["tanim", "Girdi"], ["birim", "Sağlayan birim"]]],
+    ["d_girdi27", "Kullanılan girdi (2.7)", [["tanim", "Girdi"]]],
+    ["d_sistem", "Sistem (2.6)", [["tanim", "Sistem"]]],
+    ["d_cikti", "Çıktı (2.5)", [["tanim", "Çıktı"], ["yer", "Gittiği yer"]]],
+    ["d_iskontrol", "Yaptığı kontrol", [["tur", "Kontrol / onay türü"], ["siklik", "Sıklık"], ["sure", "Süre"]]],
+    ["d_kontrol", "Kontrol / onay (3.6)", [["is", "Yapılan iş"], ["amac", "Kontrol amacı"], ["kontrol", "Kontrol"], ["paraf", "Paraf"], ["imza", "İmza"], ["makam", "Makam onay"]]]
+];
+
+function printGorevDetayHtml(gorevler) {
+    const bloklar = (Array.isArray(gorevler) ? gorevler : []).map((g, i) => {
+        const satirlar = [];
+        if (String(g?.d_kontrol_var ?? "").trim()) satirlar.push(`<li><strong>İşi kontrol ediliyor mu:</strong> ${printMetni(g.d_kontrol_var)}</li>`);
+        PV_DETAY_GRUPLARI.forEach(([alan, ad, alanlar]) => (Array.isArray(g?.[alan]) ? g[alan] : []).forEach((o) => {
+            const parca = alanlar.filter(([f]) => String(o?.[f] ?? "").trim()).map(([f, fa]) => `${fa}: ${String(o[f]).trim()}`);
+            if (parca.length) satirlar.push(`<li><strong>${printMetni(ad)}:</strong> ${printMetni(parca.join(" · "))}</li>`);
+        }));
+        return satirlar.length ? `<div class="pv-gorev-detay"><p><strong>${i + 1}. ${printMetni(String(g?.gorev ?? "").trim() || "(görev adı yok)")}</strong></p><ul class="pv-list">${satirlar.join("")}</ul></div>` : "";
+    }).join("");
+    return bloklar ? `<div class="pv-item pv-detay-blok"><h3>2.1. Görev detayları (görev bazında)</h3>${bloklar}</div>` : "";
+}
+
+function kayitYazdirmaHtml(kayit, secenek = {}) {
     const c = varsayilanlariUygula(kayit.cevaplar || {});
     const baslik = c.personel_ismi || "İsimsiz Kayıt";
     return `
@@ -69,22 +95,22 @@ function kayitYazdirmaHtml(kayit) {
                 <div class="pv-item">
                     <h3>${printMetni(soru.etiket)}</h3>
                     ${printCevapHtml(soru, c[soru.id], c)}
-                </div>`).join("")}
+                </div>${secenek.gorevDetay && soru.id === "gorevler" ? printGorevDetayHtml(c.gorevler) : ""}`).join("")}
         `).join("")}`;
 }
 
-function kayitYazdir(kayit) {
-    kayitlariYazdir([kayit], kayitDosyaAdi(kayit).replace(/\.json$/, ""));
+function kayitYazdir(kayit, secenek = {}) {
+    kayitlariYazdir([kayit], kayitDosyaAdi(kayit).replace(/\.json$/, ""), secenek);
 }
 
 // Birden çok kayıt: her biri yeni sayfada; tarayıcının "PDF olarak kaydet" hedefiyle tek PDF olur
-function kayitlariYazdir(kayitlar, baslik) {
+function kayitlariYazdir(kayitlar, baslik, secenek = {}) {
     const kok = document.getElementById("printRoot");
     if (!kok) {
         alert("Yazdırma alanı bulunamadı.");
         return;
     }
-    kok.innerHTML = kayitlar.map((k, i) => `<section class="pv-kayit"${i ? ' style="page-break-before: always; break-before: page;"' : ""}>${kayitYazdirmaHtml(k)}</section>`).join("");
+    kok.innerHTML = kayitlar.map((k, i) => `<section class="pv-kayit"${i ? ' style="page-break-before: always; break-before: page;"' : ""}>${kayitYazdirmaHtml(k, secenek)}</section>`).join("");
     const eskiBaslik = document.title;
     document.title = baslik;
     window.addEventListener("afterprint", () => { document.title = eskiBaslik; }, { once: true });

@@ -5590,14 +5590,14 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
     async function kisiPdfVerisi(kayit) {
         const sahne = document.createElement("div");
         sahne.className = "pdf-sahne";
-        sahne.innerHTML = kayitYazdirmaHtml(kayit);
+        sahne.innerHTML = kayitYazdirmaHtml(kayit, { gorevDetay: true });
         document.body.appendChild(sahne);
         try {
             const W = sahne.offsetWidth, toplam = sahne.scrollHeight;
             const genislikMm = 186, yukseklikMm = 273; // A4, 12 mm kenar boşluğu
             const sayfaH = Math.floor((W * yukseklikMm) / genislikMm);
             const ust = sahne.getBoundingClientRect().top;
-            const sinirlar = [...sahne.querySelectorAll("h2, .pv-item, tbody tr:not(:first-child)")].map((el) => el.getBoundingClientRect().top - ust).filter((t) => t > 0).sort((a, b) => a - b);
+            const sinirlar = [...sahne.querySelectorAll("h2, .pv-item, .pv-gorev-detay, .pv-gorev-detay li, tbody tr:not(:first-child)")].map((el) => el.getBoundingClientRect().top - ust).filter((t) => t > 0).sort((a, b) => a - b);
             const olcek = 1.5; // yaklaşık 144 dpi: okunaklı, sayfa başı ~100 KB
             const tuval = await html2canvas(sahne, { scale: olcek, backgroundColor: "#ffffff", logging: false, windowWidth: W, scrollX: 0, scrollY: 0 });
             const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -6403,7 +6403,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const k = kayitlar.find((x) => x.id === durum.detayId);
         if (!k) return;
         if (pdfDisiMi(k)) { alert(`${k.ad} PDF dışı olarak işaretli; formu PDF olarak indirilmez.`); return; }
-        kayitYazdir(pdfKayitlari([k]).kayitlar[0]);
+        kayitYazdir(pdfKayitlari([k]).kayitlar[0], { gorevDetay: true });
     });
     $("detayPdfDisiBtn").addEventListener("click", () => {
         const k = kayitlar.find((x) => x.id === durum.detayId);
@@ -6416,7 +6416,7 @@ ${satirlar.map((s, i) => `<row r="${i + 2}">${s.map((v, c) => hucre(v, i + 2, c,
         const { kayitlar: liste, disarida } = pdfKayitlari(siraliKisiler(filtreliKayitlar()));
         if (!liste.length) return;
         if (liste.length > 15 && !confirm(`${liste.length} kişinin formu tek PDF'e hazırlanacak (her kişi ayrı sayfada başlar)${disarida.length ? `; PDF dışı: ${disarida.map((k) => k.ad).join(", ")}` : ""}. Devam edilsin mi?`)) return;
-        kayitlariYazdir(liste, `is-analizi-formlari-${liste.length}-kisi-${bugun()}`);
+        kayitlariYazdir(liste, `is-analizi-formlari-${liste.length}-kisi-${bugun()}`, { gorevDetay: true });
     });
     $("kisiPdfZipBtn").addEventListener("click", () => kisiPdfZipIndir().catch((e) => { console.error(e); alert("PDF'ler hazırlanamadı: " + e.message); }));
     $("detayDuzenleBtn").addEventListener("click", () => duzenModu(true));
