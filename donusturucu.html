@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>İş Analizi Form Dönüştürücü</title>
+    <!-- Analiz panelinden bağımsız sayfa: görüşme JSON'larını toplu yükler, her kişinin formunu ayrı PDF / Word olarak indirir.
+         Veriler yalnızca bu tarayıcıda işlenir; hiçbir yere gönderilmez ve saklanmaz. -->
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f6f7fb;
+            --surface: #ffffff;
+            --text: #172033;
+            --muted: #667085;
+            --line: #d9e0ec;
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --primary-soft: #eff4ff;
+            --ok: #166534;
+            --ok-bg: #dcfce7;
+            --warn: #9a3412;
+            --warn-bg: #fff7ed;
+            --danger: #b91c1c;
+            --shadow: 0 14px 40px rgba(23, 32, 51, 0.08);
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: "Segoe UI", Inter, Arial, sans-serif; font-size: 15px; }
+        .sayfa { max-width: 1040px; margin: 0 auto; padding: 28px 16px 48px; }
+        header h1 { margin: 0 0 6px; font-size: 24px; }
+        header p { margin: 0; color: var(--muted); line-height: 1.5; }
+        .kart { margin-top: 20px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+        .birakma { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; transition: border-color .15s, background .15s; }
+        .birakma.uzerinde { border-color: var(--primary); background: var(--primary-soft); }
+        .birakma strong { font-size: 17px; }
+        .birakma span { color: var(--muted); }
+        .dugmeler { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+        button, .dugme { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+        button:hover:not(:disabled), .dugme:hover { border-color: var(--primary); color: var(--primary-dark); }
+        button.ana { background: var(--primary); border-color: var(--primary); color: #fff; }
+        button.ana:hover:not(:disabled) { background: var(--primary-dark); color: #fff; }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+        button.kucuk { min-height: 30px; padding: 0 10px; font-size: 13px; }
+        input[type=file] { display: none; }
+        .mesaj { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok); line-height: 1.45; }
+        .mesaj.uyari { background: var(--warn-bg); color: var(--warn); }
+        .gizli { display: none !important; }
+        .liste-ust { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .liste-ust h2 { margin: 0; font-size: 18px; }
+        .liste-ust .dugmeler { justify-content: flex-end; }
+        .arama { width: 100%; max-width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+        .tablo-sar { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+        th { font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+        td.islem { white-space: nowrap; text-align: right; }
+        td.islem button + button { margin-left: 6px; }
+        .rozet { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--ok-bg); color: var(--ok); }
+        .rozet.taslak { background: var(--warn-bg); color: var(--warn); }
+        .not { color: var(--muted); font-size: 13px; line-height: 1.5; }
+        footer { margin-top: 18px; }
+        @media (max-width: 640px) {
+            td.islem { white-space: normal; }
+            td.islem button { margin: 2px 0 0 0 !important; }
+            th.gizlenebilir, td.gizlenebilir { display: none; }
+        }
+
+        /* PDF sahnesi: form ekran dışında A4 genişliğinde çizilir, görüntüsü PDF'e konur */
+        .pdf-sahne { position: absolute; top: 0; left: -12000px; width: 703px; padding: 0; background: #fff; color: #000; font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.4; }
+        .pdf-sahne h1 { margin: 0 0 4px; font-size: 18pt; text-align: center; }
+        .pdf-sahne .pv-meta { margin-bottom: 16px; color: #333; text-align: center; }
+        .pdf-sahne h2 { margin: 16px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #666; font-size: 13pt; }
+        .pdf-sahne h3 { margin: 10px 0 4px; font-size: 10.5pt; }
+        .pdf-sahne p { margin: 0 0 6px; white-space: pre-wrap; }
+        .pdf-sahne .pv-empty { color: #666; font-style: italic; }
+        .pdf-sahne .pv-list { margin: 0 0 6px 18px; padding: 0; }
+        .pdf-sahne .pv-table { width: 100%; margin-bottom: 8px; border-collapse: collapse; font-size: 10pt; }
+        .pdf-sahne .pv-table th, .pdf-sahne .pv-table td { padding: 4px 6px; border: 1px solid #666; text-align: left; vertical-align: top; color: #000; font-size: 10pt; font-weight: normal; white-space: normal; }
+        .pdf-sahne .pv-table thead th { background: #eee; font-weight: bold; }
+        .pdf-sahne p, .pdf-sahne li, .pdf-sahne td, .pdf-sahne th { overflow-wrap: anywhere; word-break: break-word; }
+        .pdf-sahne .pv-gorev-detay { margin: 0 0 6px; }
+    </style>
+</head>
+<body>
+    <div class="sayfa">
+        <header>
+            <h1>İş Analizi Form Dönüştürücü</h1>
+            <p>Görüşme panelinden indirilen JSON dosyalarını yükleyin; her kişinin formunu ayrı PDF ya da Word dosyası olarak indirin.
+                Dosyalar yalnızca bu bilgisayarda, tarayıcının içinde işlenir; hiçbir yere gönderilmez ve sayfa kapanınca silinir.</p>
+        </header>
+
+        <section class="kart">
+            <div id="birakma" class="birakma">
+                <strong>JSON dosyalarını ya da klasörü buraya bırakın</strong>
+                <span>Tek kişilik formlar, çok kişilik yedek dosyaları ve klasörler birlikte yüklenebilir.</span>
+                <div class="dugmeler">
+                    <button id="dosyaSecBtn" class="ana" type="button">JSON dosyası seç</button>
+                    <button id="klasorSecBtn" type="button">Klasör seç</button>
+                </div>
+                <input id="dosyaInput" type="file" accept=".json,application/json" multiple>
+                <input id="klasorInput" type="file" webkitdirectory multiple>
+            </div>
+            <div id="mesaj" class="mesaj gizli" role="status"></div>
+        </section>
+
+        <section id="listeKart" class="kart gizli">
+            <div class="liste-ust">
+                <h2 id="listeBaslik">Kişiler</h2>
+                <input id="arama" class="arama" type="search" placeholder="Ad, ünvan ya da bölüm ara" aria-label="Kişilerde ara">
+                <div class="dugmeler">
+                    <button id="topluPdfBtn" class="ana" type="button">Tümü: PDF (zip)</button>
+                    <button id="topluWordBtn" type="button">Tümü: Word (zip)</button>
+                    <button id="temizleBtn" type="button">Listeyi temizle</button>
+                </div>
+            </div>
+            <div class="tablo-sar">
+                <table>
+                    <thead><tr><th>Kişi</th><th class="gizlenebilir">Ünvan</th><th class="gizlenebilir">Bölüm</th><th class="gizlenebilir">Form tarihi</th><th class="gizlenebilir">Durum</th><th></th></tr></thead>
+                    <tbody id="liste"></tbody>
+                </table>
+            </div>
+            <footer class="not">PDF, formun tüm sorularını ve görev satırlarının detaylarını içerir (sayfa görüntüsü olarak; metin seçilemez).
+                Word, resmi İş Analizi Formu şablonuyla doldurulur. Toplu indirmede her kişi zip içinde ayrı dosyadır.</footer>
+        </section>
+    </div>
+
+    <script src="js/vendor/pizzip.min.js"></script>
+    <script src="js/vendor/docxtemplater.js"></script>
+    <script src="js/vendor/FileSaver.min.js"></script>
+    <script src="js/vendor/html2canvas.min.js"></script>
+    <script src="js/vendor/jspdf.umd.min.js"></script>
+    <script src="js/questions.js?v=13"></script>
+    <script src="js/storage.js?v=13"></script>
+    <script src="js/word-export.js?v=15"></script>
+    <script src="js/print.js?v=12"></script>
+    <script src="js/donusturucu.js?v=1"></script>
+</body>
+</html>

@@ -197,6 +197,22 @@ uygulanmadan) tek dosyaya yedekler; dosya görüşme paneline de yüklenebilir, 
 paneline geri yüklenince panel düzeltmeleri de geri gelir. Veriler tarayıcının IndexedDB'sinde ayrı bir depoda
 (`is_analizi_analiz`) tutulur; görüşme kayıtlarına yazılmaz.
 
+## Form dönüştürücü (ayrı sayfa)
+
+`donusturucu.html` analiz panelinden bağımsız, tek işi olan bir sayfadır: görüşme JSON'ları
+(tek kişilik formlar, çok kişilik yedekler ya da klasör) toplu yüklenir, her kişinin formu
+ayrı **PDF** ya da **Word** (.docx, resmi şablonla) olarak indirilir; "Tümü" düğmeleri
+hepsini kişi başı ayrı dosya olarak tek zip'te verir. PDF, formun tüm sorularını ve görev
+satırlarının detaylarını içerir. Veriler yalnız tarayıcıda işlenir, saklanmaz.
+
+Başka bir bilgisayarda kullanmak için tek dosyalık sürüm üretilir:
+
+    python araclar/tek_dosya.py
+
+Çıktı `dist/is-analizi-donusturucu.html` tüm betikleri ve Word şablonunu içinde taşır;
+kopyalanıp çift tıklanarak internetsiz açılır (Chrome / Edge). Kaynak dosyalar
+(`questions.js`, `word-export.js`, `print.js`…) değişince komut yeniden çalıştırılmalıdır.
+
 ## Çalıştırma
 
 Statik dosyalar yeterlidir, örn. proje klasöründe:

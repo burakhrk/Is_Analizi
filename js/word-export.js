@@ -350,10 +350,22 @@ function cevapSatirAraligiUygula(xmlStr) {
     });
 }
 
-async function isAnaliziWordAktar(kayit) {
+// Şablon: tek dosyalık dönüştürücüde sayfaya gömülü (window.WORD_SABLON_B64), diğer sayfalarda dosyadan okunur
+async function wordSablonuOku() {
+    if (typeof window !== "undefined" && window.WORD_SABLON_B64) {
+        const ham = atob(window.WORD_SABLON_B64);
+        const bayt = new Uint8Array(ham.length);
+        for (let i = 0; i < ham.length; i++) bayt[i] = ham.charCodeAt(i);
+        return bayt.buffer;
+    }
     const yanit = await fetch(WORD_SABLON_YOLU);
     if (!yanit.ok) throw new Error(`Şablon yüklenemedi (${WORD_SABLON_YOLU})`);
-    const buf = await yanit.arrayBuffer();
+    return yanit.arrayBuffer();
+}
+
+// Doldurulmuş .docx'i Blob olarak verir (toplu zip için); isAnaliziWordAktar bunu indirir
+async function isAnaliziWordBlob(kayit) {
+    const buf = await wordSablonuOku();
 
     const zip = new PizZip(buf);
     const veri = wordVerisiniHazirla(kayit);
@@ -374,11 +386,15 @@ async function isAnaliziWordAktar(kayit) {
     });
     doc.render(veri);
 
-    const blob = doc.getZip().generate({
+    return doc.getZip().generate({
         type: "blob",
         mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         compression: "DEFLATE"
     });
+}
+
+async function isAnaliziWordAktar(kayit) {
+    const blob = await isAnaliziWordBlob(kayit);
     const dosyaAdi = dosyaAdiOlustur(kayit);
     if (typeof saveAs === "function") {
         saveAs(blob, dosyaAdi);
